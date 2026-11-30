@@ -453,7 +453,7 @@ HOME_L10N = {
         'privacy': 'गोपनीयता नीति',
         'browse': 'त्रिपिटक ब्राउज गर्नुहोस्',
     },
-    'cn': {
+    'zh': {
         'title': 'E-Piṭaka — 巴利三藏 (中文)',
         'description': ('在线阅读巴利三藏（第六次结集版），提供中文、英语、僧伽罗语、泰语、'
                         '泰米尔语、老挝语、缅甸语和越南语逐句对照翻译。免费、可搜索、'
@@ -625,6 +625,466 @@ HOME_L10N = {
         'privacy': 'Политика конфиденциальности',
         'browse': 'Обзор Типитаки',
     },
+    'fr': {
+        'title': 'E-Piṭaka — Tipiṭaka (Français)',
+        'description': ('Lisez le Tipiṭaka pāli (édition Chaṭṭha Saṅgāyana) avec des '
+                        'traductions ligne par ligne en français, anglais, singhalais, '
+                        'thaï, tamoul, lao, birman et vietnamien. Gratuit, avec '
+                        'recherche, adapté au mobile.'),
+        'h1': 'Lisez le Tipiṭaka pāli — édition Chaṭṭha Saṅgāyana',
+        'intro': ('E-Piṭaka est une édition numérique gratuite du Tipiṭaka Chaṭṭha '
+                  'Saṅgāyana (le canon pāli du sixième concile bouddhique), avec des '
+                  'traductions ligne par ligne en {count} langues — français, anglais, '
+                  'singhalais, thaï, tamoul, lao, birman et vietnamien. Lisez les '
+                  'Sutta, Vinaya et Abhidhamma Piṭaka, recherchez le texte intégral '
+                  'et étudiez avec l’application mobile gratuite.'),
+        'popular': 'Livres populaires',
+        'translations': 'Traductions :',
+        'about': 'À propos du projet de traduction',
+        'privacy': 'Politique de confidentialité',
+        'browse': 'Parcourir le Tipiṭaka',
+    },
+    'cs': {
+        'title': 'E-Piṭaka — Tipiṭaka (Čeština)',
+        'description': ('Čtěte pálijskou Tipiṭaku (vydání Chaṭṭha Saṅgāyana) s překlady '
+                        'řádek po řádku do češtiny, angličtiny, sinhálštiny, thajštiny, '
+                        'tamilštiny, laoštiny, barmštiny a vietnamštiny. Zdarma, '
+                        's vyhledáváním, vhodné pro mobily.'),
+        'h1': 'Čtěte pálijskou Tipiṭaku — vydání Chaṭṭha Saṅgāyana',
+        'intro': ('E-Piṭaka je bezplatné digitální vydání Tipiṭaky Chaṭṭha Saṅgāyana '
+                  '(pálijský kánon šestého buddhistického koncilu) s překlady řádek po '
+                  'řádku v {count} jazycích — čeština, angličtina, sinhálština, '
+                  'thajština, tamilština, laoština, barmština a vietnamština. Čtěte '
+                  'Sutta, Vinaja a Abhidhamma Piṭaky, prohledávejte celý text a '
+                  'studujte s bezplatnou mobilní aplikací.'),
+        'popular': 'Oblíbené knihy',
+        'translations': 'Překlady:',
+        'about': 'O projektu překladu',
+        'privacy': 'Zásady ochrany osobních údajů',
+        'browse': 'Procházet Tipiṭaku',
+    },
+    'ms': {
+        'title': 'E-Piṭaka — Tipiṭaka (Bahasa Melayu)',
+        'description': ('Baca Tipiṭaka Pāli (edisi Chaṭṭha Saṅgāyana) dengan terjemahan '
+                        'baris demi baris dalam bahasa Melayu, Inggeris, Sinhala, Thai, '
+                        'Tamil, Lao, Burma dan Vietnam. Percuma, boleh dicari, mesra '
+                        'mudah alih.'),
+        'h1': 'Baca Tipiṭaka Pāli — Edisi Chaṭṭha Saṅgāyana',
+        'intro': ('E-Piṭaka ialah edisi digital percuma Tipiṭaka Chaṭṭha Saṅgāyana '
+                  '(kanon Pāli Konsili Buddha Keenam), dengan terjemahan baris demi '
+                  'baris dalam {count} bahasa — Melayu, Inggeris, Sinhala, Thai, Tamil, '
+                  'Lao, Burma dan Vietnam. Baca Sutta, Vinaya dan Abhidhamma Piṭaka, '
+                  'cari teks penuh dan belajar dengan aplikasi mudah alih percuma.'),
+        'popular': 'Buku popular',
+        'translations': 'Terjemahan:',
+        'about': 'Tentang projek terjemahan',
+        'privacy': 'Dasar privasi',
+        'browse': 'Jelajahi Tipiṭaka',
+    },
+    'mr': {
+        'title': 'E-Piṭaka — त्रिपिटक (मराठी)',
+        'description': ('पाली त्रिपिटक (छट्ठ संगायन आवृत्ती) मराठी, इंग्रजी, सिंहली, '
+                        'थाई, तमिळ, लाओ, म्यानमार आणि व्हिएतनामी भाषांतील '
+                        'ओळ-दर-ओळ भाषांतरांसह वाचा. विनामूल्य, शोधण्यायोग्य, '
+                        'मोबाइल-अनुकूल.'),
+        'h1': 'पाली त्रिपिटक वाचा — छट्ठ संगायन आवृत्ती',
+        'intro': ('E-Piṭaka ही छट्ठ संगायन त्रिपिटकाची (सहाव्या बौद्ध संगीतीची आवृत्ती) '
+                  'विनामूल्य डिजिटल आवृत्ती आहे, ज्यात {count} भाषांमध्ये ओळ-दर-ओळ '
+                  'भाषांतरे आहेत — मराठी, इंग्रजी, सिंहली, थाई, तमिळ, लाओ, म्यानमार '
+                  'आणि व्हिएतनामी. सुत्त, विनय आणि अभिधम्म पिटक वाचा, संपूर्ण मजकूर '
+                  'शोधा आणि विनामूल्य मोबाइल ॲपने अभ्यास करा.'),
+        'popular': 'लोकप्रिय पुस्तके',
+        'translations': 'भाषांतरे:',
+        'about': 'भाषांतर प्रकल्पाबद्दल',
+        'privacy': 'गोपनीयता धोरण',
+        'browse': 'त्रिपिटक पहा',
+    },
+    'te': {
+        'title': 'E-Piṭaka — త్రిపిటక (తెలుగు)',
+        'description': ('పాళీ త్రిపిటకను (ఛట్ఠ సంగాయన సంచిక) తెలుగు, ఇంగ్లీష్, సింహళ, '
+                        'థాయ్, తమిళ, లావో, మయన్మార్ మరియు వియత్నామీస్ అనువాదాలతో '
+                        'పంక్తి వారీగా చదవండి. ఉచితం, శోధించదగినది, '
+                        'మొబైల్-స్నేహపూర్వకం.'),
+        'h1': 'పాళీ త్రిపిటకను చదవండి — ఛట్ఠ సంగాయన సంచిక',
+        'intro': ('E-Piṭaka అనేది ఛట్ఠ సంగాయన త్రిపిటక (ఆరవ బౌద్ధ సంగీతి సంచిక) యొక్క '
+                  'ఉచిత డిజిటల్ సంచిక, {count} భాషల్లో పంక్తి వారీగా అనువాదాలతో — '
+                  'తెలుగు, ఇంగ్లీష్, సింహళ, థాయ్, తమిళ, లావో, మయన్మార్ మరియు '
+                  'వియత్నామీస్. సుత్త, వినయ మరియు అభిధమ్మ పిటకాలను చదవండి, పూర్తి '
+                  'పాఠ్యాన్ని శోధించండి మరియు ఉచిత మొబైల్ యాప్‌తో అభ్యసించండి.'),
+        'popular': 'ప్రసిద్ధ పుస్తకాలు',
+        'translations': 'అనువాదాలు:',
+        'about': 'అనువాద ప్రాజెక్ట్ గురించి',
+        'privacy': 'గోప్యతా విధానం',
+        'browse': 'త్రిపిటకను బ్రౌజ్ చేయండి',
+    },
+    'gu': {
+        'title': 'E-Piṭaka — ત્રિપિટક (ગુજરાતી)',
+        'description': ('પાલી ત્રિપિટક (છટ્ઠ સંગાયન આવૃત્તિ) ગુજરાતી, અંગ્રેજી, સિંહળ, '
+                        'થાઈ, તમિલ, લાઓ, મ્યાનમાર અને વિયેતનામી અનુવાદો સાથે '
+                        'લીટી-દર-લીટી વાંચો. મફત, શોધી શકાય તેવું, મોબાઈલ-અનુકૂળ.'),
+        'h1': 'પાલી ત્રિપિટક વાંચો — છટ્ઠ સંગાયન આવૃત્તિ',
+        'intro': ('E-Piṭaka એ છટ્ઠ સંગાયન ત્રિપિટક (છઠ્ઠી બૌદ્ધ સંગીતિની આવૃત્તિ) ની મફત '
+                  'ડિજિટલ આવૃત્તિ છે, જેમાં {count} ભાષાઓમાં લીટી-દર-લીટી અનુવાદો '
+                  'છે — ગુજરાતી, અંગ્રેજી, સિંહળ, થાઈ, તમિલ, લાઓ, મ્યાનમાર અને '
+                  'વિયેતનામી. સુત્ત, વિનય અને અભિધમ્મ પિટક વાંચો, સંપૂર્ણ લખાણ શોધો '
+                  'અને મફત મોબાઈલ એપ સાથે અભ્યાસ કરો.'),
+        'popular': 'લોકપ્રિય પુસ્તકો',
+        'translations': 'અનુવાદો:',
+        'about': 'અનુવાદ પ્રોજેક્ટ વિશે',
+        'privacy': 'ગોપનીયતા નીતિ',
+        'browse': 'ત્રિપિટક બ્રાઉઝ કરો',
+    },
+    'pa': {
+        'title': 'E-Piṭaka — ਤ੍ਰਿਪਿਟਕ (ਪੰਜਾਬੀ)',
+        'description': ('ਪਾਲੀ ਤ੍ਰਿਪਿਟਕ (ਛੱਟ ਸੰਗਾਇਨ ਸੰਸਕਰਣ) ਨੂੰ ਪੰਜਾਬੀ, ਅੰਗਰੇਜ਼ੀ, '
+                        'ਸਿੰਹਲਾ, ਥਾਈ, ਤਮਿਲ, ਲਾਓ, ਮਿਆਂਮਾਰ ਅਤੇ ਵੀਅਤਨਾਮੀ ਅਨੁਵਾਦਾਂ ਨਾਲ '
+                        'ਪੰਕਤੀ-ਦਰ-ਪੰਕਤੀ ਪੜ੍ਹੋ। ਮੁਫ਼ਤ, ਖੋਜਯੋਗ, ਮੋਬਾਈਲ-ਅਨੁਕੂਲ।'),
+        'h1': 'ਪਾਲੀ ਤ੍ਰਿਪਿਟਕ ਪੜ੍ਹੋ — ਛੱਟ ਸੰਗਾਇਨ ਸੰਸਕਰਣ',
+        'intro': ('E-Piṭaka ਛੱਟ ਸੰਗਾਇਨ ਤ੍ਰਿਪਿਟਕ (ਛੇਵੀਂ ਬੁੱਧ ਸੰਗੀਤੀ ਦਾ ਸੰਸਕਰਣ) ਦਾ ਮੁਫ਼ਤ '
+                  'ਡਿਜੀਟਲ ਸੰਸਕਰਣ ਹੈ, ਜਿਸ ਵਿੱਚ {count} ਭਾਸ਼ਾਵਾਂ ਵਿੱਚ '
+                  'ਪੰਕਤੀ-ਦਰ-ਪੰਕਤੀ ਅਨੁਵਾਦ ਹਨ — ਪੰਜਾਬੀ, ਅੰਗਰੇਜ਼ੀ, ਸਿੰਹਲਾ, ਥਾਈ, '
+                  'ਤਮਿਲ, ਲਾਓ, ਮਿਆਂਮਾਰ ਅਤੇ ਵੀਅਤਨਾਮੀ। ਸੁੱਤ, ਵਿਨਯ ਅਤੇ ਅਭਿਧੰਮ ਪਿਟਕ '
+                  'ਪੜ੍ਹੋ, ਪੂਰਾ ਪਾਠ ਖੋਜੋ ਅਤੇ ਮੁਫ਼ਤ ਮੋਬਾਈਲ ਐਪ ਨਾਲ ਅਧਿਐਨ ਕਰੋ।'),
+        'popular': 'ਪ੍ਰਸਿੱਧ ਕਿਤਾਬਾਂ',
+        'translations': 'ਅਨੁਵਾਦ:',
+        'about': 'ਅਨੁਵਾਦ ਪ੍ਰੋਜੈਕਟ ਬਾਰੇ',
+        'privacy': 'ਗੋਪਨੀਯਤਾ ਨੀਤੀ',
+        'browse': 'ਤ੍ਰਿਪਿਟਕ ਵੇਖੋ',
+    },
+    'kn': {
+        'title': 'E-Piṭaka — ತ್ರಿಪಿಟಕ (ಕನ್ನಡ)',
+        'description': ('ಪಾಲಿ ತ್ರಿಪಿಟಕವನ್ನು (ಛಟ್ಠ ಸಂಗಾಯನ ಆವೃತ್ತಿ) ಕನ್ನಡ, ಇಂಗ್ಲಿಷ್, '
+                        'ಸಿಂಹಳ, ಥಾಯ್, ತಮಿಳು, ಲಾವೋ, ಮ್ಯಾನ್ಮಾರ್ ಮತ್ತು ವಿಯೆಟ್ನಾಮೀಸ್ '
+                        'ಅನುವಾದಗಳೊಂದಿಗೆ ಸಾಲು-ಸಾಲು ಓದಿ. ಉಚಿತ, ಹುಡುಕಬಹುದಾದ, '
+                        'ಮೊಬೈಲ್ ಸ್ನೇಹಿ.'),
+        'h1': 'ಪಾಲಿ ತ್ರಿಪಿಟಕವನ್ನು ಓದಿ — ಛಟ್ಠ ಸಂಗಾಯನ ಆವೃತ್ತಿ',
+        'intro': ('E-Piṭaka ಛಟ್ಠ ಸಂಗಾಯನ ತ್ರಿಪಿಟಕದ (ಆರನೇ ಬೌದ್ಧ ಸಂಗೀತಿಯ ಆವೃತ್ತಿ) ಉಚಿತ '
+                  'ಡಿಜಿಟಲ್ ಆವೃತ್ತಿಯಾಗಿದ್ದು, {count} ಭಾಷೆಗಳಲ್ಲಿ ಸಾಲು-ಸಾಲು ಅನುವಾದಗಳಿವೆ '
+                  '— ಕನ್ನಡ, ಇಂಗ್ಲಿಷ್, ಸಿಂಹಳ, ಥಾಯ್, ತಮಿಳು, ಲಾವೋ, ಮ್ಯಾನ್ಮಾರ್ ಮತ್ತು '
+                  'ವಿಯೆಟ್ನಾಮೀಸ್. ಸುತ್ತ, ವಿನಯ ಮತ್ತು ಅಭಿಧಮ್ಮ ಪಿಟಕಗಳನ್ನು ಓದಿ, ಪೂರ್ಣ '
+                  'ಪಠ್ಯವನ್ನು ಹುಡುಕಿ ಮತ್ತು ಉಚಿತ ಮೊಬೈಲ್ ಅಪ್ಲಿಕೇಶನ್‌ನೊಂದಿಗೆ ಅಧ್ಯಯನ '
+                  'ಮಾಡಿ.'),
+        'popular': 'ಜನಪ್ರಿಯ ಪುಸ್ತಕಗಳು',
+        'translations': 'ಅನುವಾದಗಳು:',
+        'about': 'ಅನುವಾದ ಯೋಜನೆ ಬಗ್ಗೆ',
+        'privacy': 'ಗೋಪ್ಯತಾ ನೀತಿ',
+        'browse': 'ತ್ರಿಪಿಟಕವನ್ನು ಬ್ರೌಸ್ ಮಾಡಿ',
+    },
+    'ml': {
+        'title': 'E-Piṭaka — ത്രിപിടകം (മലയാളം)',
+        'description': ('പാലി ത്രിപിടകം (ഛട്ഠ സംഗായന പതിപ്പ്) മലയാളം, ഇംഗ്ലീഷ്, സിംഹള, '
+                        'തായ്, തമിഴ്, ലാവോ, മ്യാൻമാർ, വിയറ്റ്നാമീസ് '
+                        'വിവർത്തനങ്ങളോടെ വരി വരിയായി വായിക്കുക. സൗജന്യം, '
+                        'തിരയാവുന്നത്, മൊബൈൽ സൗഹൃദം.'),
+        'h1': 'പാലി ത്രിപിടകം വായിക്കുക — ഛട്ഠ സംഗായന പതിപ്പ്',
+        'intro': ('E-Piṭaka ഛട്ഠ സംഗായന ത്രിപിടകത്തിന്റെ (ആറാം ബുദ്ധ സംഗീതിയുടെ പതിപ്പ്) '
+                  'സൗജന്യ ഡിജിറ്റൽ പതിപ്പാണ്, {count} ഭാഷകളിൽ വരി വരിയായ '
+                  'വിവർത്തനങ്ങളോടെ — മലയാളം, ഇംഗ്ലീഷ്, സിംഹള, തായ്, തമിഴ്, ലാവോ, '
+                  'മ്യാൻമാർ, വിയറ്റ്നാമീസ്. സുത്ത, വിനയ, അഭിധമ്മ പിടകങ്ങൾ വായിക്കുക, '
+                  'മുഴുവൻ പാഠവും തിരയുക, സൗജന്യ മൊബൈൽ ആപ്പിൽ പഠിക്കുക.'),
+        'popular': 'ജനപ്രിയ പുസ്തകങ്ങൾ',
+        'translations': 'വിവർത്തനങ്ങൾ:',
+        'about': 'വിവർത്തന പദ്ധതിയെക്കുറിച്ച്',
+        'privacy': 'സ്വകാര്യതാ നയം',
+        'browse': 'ത്രിപിടകം ബ്രൗസ് ചെയ്യുക',
+    },
+    'or': {
+        'title': 'E-Piṭaka — ତ୍ରିପିଟକ (ଓଡ଼ିଆ)',
+        'description': ('ପାଲି ତ୍ରିପିଟକ (ଛଟ୍ଠ ସଙ୍ଗାୟନ ସଂସ୍କରଣ) ଓଡ଼ିଆ, ଇଂରାଜୀ, ସିଂହଳ, '
+                        'ଥାଇ, ତାମିଲ, ଲାଓ, ମ୍ୟାନମାର ଏବଂ ଭିଏତନାମୀ ଅନୁବାଦ ସହିତ '
+                        'ଧାଡ଼ି-ପରେ-ଧାଡ଼ି ପଢ଼ନ୍ତୁ। ମାଗଣା, ଖୋଜିବା ଯୋଗ୍ୟ, '
+                        'ମୋବାଇଲ୍-ଅନୁକୂଳ।'),
+        'h1': 'ପାଲି ତ୍ରିପିଟକ ପଢ଼ନ୍ତୁ — ଛଟ୍ଠ ସଙ୍ଗାୟନ ସଂସ୍କରଣ',
+        'intro': ('E-Piṭaka ହେଉଛି ଛଟ୍ଠ ସଙ୍ଗାୟନ ତ୍ରିପିଟକର (ଷଷ୍ଠ ବୌଦ୍ଧ ସଙ୍ଗୀତିର ସଂସ୍କରଣ) '
+                  'ଏକ ମାଗଣା ଡିଜିଟାଲ୍ ସଂସ୍କରଣ, ଯେଉଁଥିରେ {count} ଭାଷାରେ '
+                  'ଧାଡ଼ି-ପରେ-ଧାଡ଼ି ଅନୁବାଦ ଅଛି — ଓଡ଼ିଆ, ଇଂରାଜୀ, ସିଂହଳ, ଥାଇ, ତାମିଲ, '
+                  'ଲାଓ, ମ୍ୟାନମାର ଏବଂ ଭିଏତନାମୀ। ସୁତ୍ତ, ବିନୟ ଏବଂ ଅଭିଧମ୍ମ ପିଟକ ପଢ଼ନ୍ତୁ, '
+                  'ସମ୍ପୂର୍ଣ୍ଣ ପାଠ୍ୟ ଖୋଜନ୍ତୁ ଏବଂ ମାଗଣା ମୋବାଇଲ୍ ଆପ୍ ସହିତ ଅଧ୍ୟୟନ '
+                  'କରନ୍ତୁ।'),
+        'popular': 'ଲୋକପ୍ରିୟ ପୁସ୍ତକ',
+        'translations': 'ଅନୁବାଦ:',
+        'about': 'ଅନୁବାଦ ପ୍ରକଳ୍ପ ବିଷୟରେ',
+        'privacy': 'ଗୋପନୀୟତା ନୀତି',
+        'browse': 'ତ୍ରିପିଟକ ବ୍ରାଉଜ୍ କରନ୍ତୁ',
+    },
+    'it': {
+        'title': 'E-Piṭaka — Tipiṭaka (Italiano)',
+        'description': ('Leggi il Tipiṭaka pāli (edizione Chaṭṭha Saṅgāyana) con '
+                        'traduzioni riga per riga in italiano, inglese, singalese, thai, '
+                        'tamil, lao, birmano e vietnamita. Gratuito, con ricerca, adatto '
+                        'ai dispositivi mobili.'),
+        'h1': 'Leggi il Tipiṭaka pāli — edizione Chaṭṭha Saṅgāyana',
+        'intro': ('E-Piṭaka è un’edizione digitale gratuita del Tipiṭaka Chaṭṭha '
+                  'Saṅgāyana (il canone pāli del Sesto Concilio buddhista), con '
+                  'traduzioni riga per riga in {count} lingue — italiano, inglese, '
+                  'singalese, thai, tamil, lao, birmano e vietnamita. Leggi i Sutta, il '
+                  'Vinaya e l’Abhidhamma Piṭaka, cerca nel testo completo e studia con '
+                  'l’app mobile gratuita.'),
+        'popular': 'Libri popolari',
+        'translations': 'Traduzioni:',
+        'about': 'Informazioni sul progetto di traduzione',
+        'privacy': 'Informativa sulla privacy',
+        'browse': 'Esplora il Tipiṭaka',
+    },
+    'pl': {
+        'title': 'E-Piṭaka — Tipiṭaka (Polski)',
+        'description': ('Czytaj Tipiṭakę w języku pāli (wydanie Chaṭṭha Saṅgāyana) z '
+                        'tłumaczeniami werset po wersecie na polski, angielski, '
+                        'syngaleski, tajski, tamilski, laotański, birmański i wietnamski. '
+                        'Bezpłatnie, z wyszukiwaniem, przyjazne mobilnie.'),
+        'h1': 'Czytaj Tipiṭakę pāli — wydanie Chaṭṭha Saṅgāyana',
+        'intro': ('E-Piṭaka to bezpłatne wydanie cyfrowe Tipiṭaki Chaṭṭha Saṅgāyana '
+                  '(kanonu pāli Szóstego Soboru Buddyjskiego) z tłumaczeniami werset po '
+                  'wersecie w {count} językach — polski, angielski, syngaleski, tajski, '
+                  'tamilski, laotański, birmański i wietnamski. Czytaj Suttę, Winaję i '
+                  'Abhidhammę, przeszukuj pełny tekst i ucz się z bezpłatną aplikacją '
+                  'mobilną.'),
+        'popular': 'Popularne księgi',
+        'translations': 'Tłumaczenia:',
+        'about': 'O projekcie tłumaczenia',
+        'privacy': 'Polityka prywatności',
+        'browse': 'Przeglądaj Tipiṭakę',
+    },
+    'uk': {
+        'title': 'E-Piṭaka — Типітака (Українська)',
+        'description': ('Читайте палійську Типітаку (видання Chaṭṭha Saṅgāyana) з '
+                        'перекладами рядок за рядком українською, англійською, '
+                        'сингальською, тайською, тамільською, лаоською, бірманською та '
+                        'в’єтнамською. Безкоштовно, з пошуком, зручно на телефоні.'),
+        'h1': 'Читайте палійську Типітаку — видання Chaṭṭha Saṅgāyana',
+        'intro': ('E-Piṭaka — безкоштовне цифрове видання Типітаки Chaṭṭha Saṅgāyana '
+                  '(палійського канону Шостого буддійського собору) з перекладами рядок '
+                  'за рядком {count} мовами — українська, англійська, сингальська, '
+                  'тайська, тамільська, лаоська, бірманська та в’єтнамська. Читайте '
+                  'Сутту, Вінаю та Абгідгамма-пітаку, шукайте за повним текстом і '
+                  'навчайтеся з безкоштовним мобільним додатком.'),
+        'popular': 'Популярні книги',
+        'translations': 'Переклади:',
+        'about': 'Про проєкт перекладу',
+        'privacy': 'Політика конфіденційності',
+        'browse': 'Огляд Типітаки',
+    },
+    'tr': {
+        'title': 'E-Piṭaka — Tipiṭaka (Türkçe)',
+        'description': ('Pāli Tipiṭaka’yı (Chaṭṭha Saṅgāyana baskısı) Türkçe, İngilizce, '
+                        'Singala, Tayca, Tamilce, Lao, Birmanca ve Vietnamca satır satır '
+                        'çevirilerle okuyun. Ücretsiz, aranabilir, mobil uyumlu.'),
+        'h1': 'Pāli Tipiṭaka’yı okuyun — Chaṭṭha Saṅgāyana baskısı',
+        'intro': ('E-Piṭaka, Chaṭṭha Saṅgāyana Tipiṭaka’nın (Altıncı Budist '
+                  'Konseyi’nin Pāli kanonu) ücretsiz dijital baskısıdır ve {count} dilde '
+                  'satır satır çeviriler sunar — Türkçe, İngilizce, Singala, Tayca, '
+                  'Tamilce, Lao, Birmanca ve Vietnamca. Sutta, Vinaya ve Abhidhamma '
+                  'Piṭaka’yı okuyun, tam metinde arama yapın ve ücretsiz mobil '
+                  'uygulamayla çalışın.'),
+        'popular': 'Popüler kitaplar',
+        'translations': 'Çeviriler:',
+        'about': 'Çeviri projesi hakkında',
+        'privacy': 'Gizlilik politikası',
+        'browse': 'Tipiṭaka’ya göz at',
+    },
+    'el': {
+        'title': 'E-Piṭaka — Τιπιτάκα (Ελληνικά)',
+        'description': ('Διαβάστε την Τιπιτάκα στην πάλι (έκδοση Chaṭṭha Saṅgāyana) με '
+                        'μεταφράσεις γραμμή προς γραμμή στα ελληνικά, αγγλικά, '
+                        'σινχαλέζικα, ταϊλανδέζικα, ταμίλ, λαοτινά, βιρμανικά και '
+                        'βιετναμέζικα. Δωρεάν, με αναζήτηση, φιλικό για κινητά.'),
+        'h1': 'Διαβάστε την Τιπιτάκα στην πάλι — έκδοση Chaṭṭha Saṅgāyana',
+        'intro': ('Το E-Piṭaka είναι μια δωρεάν ψηφιακή έκδοση της Τιπιτάκα Chaṭṭha '
+                  'Saṅgāyana (του πάλι κανόνα της Έκτης Βουδιστικής Συνόδου), με '
+                  'μεταφράσεις γραμμή προς γραμμή σε {count} γλώσσες — ελληνικά, '
+                  'αγγλικά, σινχαλέζικα, ταϊλανδέζικα, ταμίλ, λαοτινά, βιρμανικά και '
+                  'βιετναμέζικα. Διαβάστε τα Σούτα, τη Βινάγια και την Αμπιντάμμα '
+                  'Πιτάκα, αναζητήστε το πλήρες κείμενο και μελετήστε με τη δωρεάν '
+                  'εφαρμογή για κινητά.'),
+        'popular': 'Δημοφιλή βιβλία',
+        'translations': 'Μεταφράσεις:',
+        'about': 'Σχετικά με το μεταφραστικό έργο',
+        'privacy': 'Πολιτική απορρήτου',
+        'browse': 'Περιηγηθείτε στην Τιπιτάκα',
+    },
+    'ro': {
+        'title': 'E-Piṭaka — Tipiṭaka (Română)',
+        'description': ('Citiți Tipiṭaka pāli (ediția Chaṭṭha Saṅgāyana) cu traduceri '
+                        'rând cu rând în română, engleză, singaleză, thailandeză, tamilă, '
+                        'lao, birmaneză și vietnameză. Gratuit, cu căutare, prietenos cu '
+                        'mobilul.'),
+        'h1': 'Citiți Tipiṭaka pāli — ediția Chaṭṭha Saṅgāyana',
+        'intro': ('E-Piṭaka este o ediție digitală gratuită a Tipiṭaka Chaṭṭha Saṅgāyana '
+                  '(canonul pāli al celui de-al Șaselea Conciliu Budist), cu traduceri '
+                  'rând cu rând în {count} limbi — română, engleză, singaleză, '
+                  'thailandeză, tamilă, lao, birmaneză și vietnameză. Citiți Sutta, '
+                  'Vinaya și Abhidhamma Piṭaka, căutați în textul complet și studiați cu '
+                  'aplicația mobilă gratuită.'),
+        'popular': 'Cărți populare',
+        'translations': 'Traduceri:',
+        'about': 'Despre proiectul de traducere',
+        'privacy': 'Politica de confidențialitate',
+        'browse': 'Explorați Tipiṭaka',
+    },
+    'hu': {
+        'title': 'E-Piṭaka — Tipiṭaka (Magyar)',
+        'description': ('Olvassa a páli Tipiṭakát (Chaṭṭha Saṅgāyana kiadás) soronkénti '
+                        'magyar, angol, szingaléz, thai, tamil, lao, burmai és vietnámi '
+                        'fordítással. Ingyenes, kereshető, mobilbarát.'),
+        'h1': 'Olvassa a páli Tipiṭakát — Chaṭṭha Saṅgāyana kiadás',
+        'intro': ('Az E-Piṭaka a Chaṭṭha Saṅgāyana Tipiṭaka (a Hatodik Buddhista Zsinat '
+                  'páli kánonja) ingyenes digitális kiadása, soronkénti fordítással '
+                  '{count} nyelven — magyar, angol, szingaléz, thai, tamil, lao, burmai '
+                  'és vietnámi. Olvassa a Sutta, Vinaya és Abhidhamma Piṭakát, keressen a '
+                  'teljes szövegben, és tanuljon az ingyenes mobilalkalmazással.'),
+        'popular': 'Népszerű könyvek',
+        'translations': 'Fordítások:',
+        'about': 'A fordítási projektről',
+        'privacy': 'Adatvédelmi irányelvek',
+        'browse': 'A Tipiṭaka böngészése',
+    },
+    'sv': {
+        'title': 'E-Piṭaka — Tipiṭaka (Svenska)',
+        'description': ('Läs pāli-Tipiṭaka (Chaṭṭha Saṅgāyana-utgåvan) med '
+                        'rad-för-rad-översättningar till svenska, engelska, '
+                        'singalesiska, thailändska, tamil, lao, burmesiska och '
+                        'vietnamesiska. Gratis, sökbar, mobilvänlig.'),
+        'h1': 'Läs pāli-Tipiṭaka — Chaṭṭha Saṅgāyana-utgåvan',
+        'intro': ('E-Piṭaka är en gratis digital utgåva av Chaṭṭha '
+                  'Saṅgāyana-Tipiṭaka (pāli-kanon från det sjätte buddhistiska '
+                  'konciliet), med rad-för-rad-översättningar på {count} språk — '
+                  'svenska, engelska, singalesiska, thailändska, tamil, lao, burmesiska '
+                  'och vietnamesiska. Läs Sutta-, Vinaya- och Abhidhamma-Piṭaka, sök i '
+                  'hela texten och studera med den kostnadsfria mobilappen.'),
+        'popular': 'Populära böcker',
+        'translations': 'Översättningar:',
+        'about': 'Om översättningsprojektet',
+        'privacy': 'Integritetspolicy',
+        'browse': 'Utforska Tipiṭaka',
+    },
+    'da': {
+        'title': 'E-Piṭaka — Tipiṭaka (Dansk)',
+        'description': ('Læs pāli-Tipiṭaka (Chaṭṭha Saṅgāyana-udgaven) med '
+                        'linje-for-linje-oversættelser til dansk, engelsk, singalesisk, '
+                        'thai, tamil, lao, burmesisk og vietnamesisk. Gratis, søgbar, '
+                        'mobilvenlig.'),
+        'h1': 'Læs pāli-Tipiṭaka — Chaṭṭha Saṅgāyana-udgaven',
+        'intro': ('E-Piṭaka er en gratis digital udgave af Chaṭṭha '
+                  'Saṅgāyana-Tipiṭaka (pāli-kanonen fra det sjette buddhistiske koncil), '
+                  'med linje-for-linje-oversættelser på {count} sprog — dansk, engelsk, '
+                  'singalesisk, thai, tamil, lao, burmesisk og vietnamesisk. Læs Sutta-, '
+                  'Vinaya- og Abhidhamma-Piṭaka, søg i hele teksten, og studér med den '
+                  'gratis mobilapp.'),
+        'popular': 'Populære bøger',
+        'translations': 'Oversættelser:',
+        'about': 'Om oversættelsesprojektet',
+        'privacy': 'Privatlivspolitik',
+        'browse': 'Udforsk Tipiṭaka',
+    },
+    'fi': {
+        'title': 'E-Piṭaka — Tipiṭaka (Suomi)',
+        'description': ('Lue pāli-Tipiṭakaa (Chaṭṭha Saṅgāyana -painos) rivi riviltä '
+                        'suomeksi, englanniksi, singaliksi, thaiksi, tamiliksi, laoksi, '
+                        'burmaksi ja vietnamiksi käännettynä. Ilmainen, haettava, '
+                        'mobiiliystävällinen.'),
+        'h1': 'Lue pāli-Tipiṭakaa — Chaṭṭha Saṅgāyana -painos',
+        'intro': ('E-Piṭaka on maksuton digitaalinen painos Chaṭṭha Saṅgāyana '
+                  '-Tipiṭakasta (kuudennen buddhalaisen kirkolliskokouksen '
+                  'pāli-kanonista), jossa on rivi riviltä -käännökset {count} kielellä — '
+                  'suomi, englanti, singali, thai, tamil, lao, burma ja vietnam. Lue '
+                  'Sutta-, Vinaya- ja Abhidhamma-Piṭakat, hae koko tekstistä ja opiskele '
+                  'ilmaisella mobiilisovelluksella.'),
+        'popular': 'Suositut kirjat',
+        'translations': 'Käännökset:',
+        'about': 'Tietoa käännösprojektista',
+        'privacy': 'Tietosuojakäytäntö',
+        'browse': 'Selaa Tipiṭakaa',
+    },
+    'no': {
+        'title': 'E-Piṭaka — Tipiṭaka (Norsk)',
+        'description': ('Les pāli-Tipiṭaka (Chaṭṭha Saṅgāyana-utgaven) med '
+                        'linje-for-linje-oversettelser til norsk, engelsk, singalesisk, '
+                        'thai, tamil, lao, burmesisk og vietnamesisk. Gratis, søkbar, '
+                        'mobilvennlig.'),
+        'h1': 'Les pāli-Tipiṭaka — Chaṭṭha Saṅgāyana-utgaven',
+        'intro': ('E-Piṭaka er en gratis digital utgave av Chaṭṭha '
+                  'Saṅgāyana-Tipiṭaka (pāli-kanonen fra det sjette buddhistiske '
+                  'konsilet), med linje-for-linje-oversettelser på {count} språk — '
+                  'norsk, engelsk, singalesisk, thai, tamil, lao, burmesisk og '
+                  'vietnamesisk. Les Sutta-, Vinaya- og Abhidhamma-Piṭaka, søk i hele '
+                  'teksten og studer med den gratis mobilappen.'),
+        'popular': 'Populære bøker',
+        'translations': 'Oversettelser:',
+        'about': 'Om oversettelsesprosjektet',
+        'privacy': 'Personvernpolicy',
+        'browse': 'Utforsk Tipiṭaka',
+    },
+    'ar': {
+        'title': 'E-Piṭaka — التِّبِتاكا (العربية)',
+        'description': ('اقرأ التِّبِتاكا البالية (طبعة تشاتّا سانغايانا) مع ترجمات سطرًا '
+                        'بسطر إلى العربية والإنجليزية والسينهالية والتايلاندية '
+                        'والتاميلية واللاوية والبورمية والفيتنامية. مجانًا، قابل للبحث، '
+                        'ومناسب للجوال.'),
+        'h1': 'اقرأ التِّبِتاكا البالية — طبعة تشاتّا سانغايانا',
+        'intro': ('E-Piṭaka نسخة رقمية مجانية من التِّبِتاكا تشاتّا سانغايانا (قانون '
+                  'البالي للمجمع البوذي السادس)، مع ترجمات سطرًا بسطر إلى {count} لغات — '
+                  'العربية والإنجليزية والسينهالية والتايلاندية والتاميلية واللاوية '
+                  'والبورمية والفيتنامية. اقرأ سوتّا وفينيا وأبهيدهامّا بيتاكا، وابحث '
+                  'في النص الكامل، وادرس باستخدام تطبيق الجوال المجاني.'),
+        'popular': 'الكتب الشائعة',
+        'translations': 'الترجمات:',
+        'about': 'حول مشروع الترجمة',
+        'privacy': 'سياسة الخصوصية',
+        'browse': 'تصفح التِّبِتاكا',
+    },
+    'he': {
+        'title': 'E-Piṭaka — טיפיטקה (עברית)',
+        'description': ('קראו את הטיפיטקה בפאלי (מהדורת צ׳אטה סנגאיאנה) עם תרגומים '
+                        'שורה-שורה לעברית, אנגלית, סינהלית, תאית, טמילית, לאו, בורמזית '
+                        'ווייטנאמית. בחינם, עם חיפוש, מותאם לנייד.'),
+        'h1': 'קראו את הטיפיטקה בפאלי — מהדורת צ׳אטה סנגאיאנה',
+        'intro': ('E-Piṭaka היא מהדורה דיגיטלית חינמית של הטיפיטקה צ׳אטה סנגאיאנה '
+                  '(הקאנון הפאלי של המועצה הבודהיסטית השישית), עם תרגומים שורה-שורה '
+                  'ב-{count} שפות — עברית, אנגלית, סינהלית, תאית, טמילית, לאו, בורמזית '
+                  'ווייטנאמית. קראו את הסוטה, הווינאיה והאבהידהמה, חפשו בטקסט המלא '
+                  'ולמדו עם אפליקציית המובייל החינמית.'),
+        'popular': 'ספרים פופולריים',
+        'translations': 'תרגומים:',
+        'about': 'אודות פרויקט התרגום',
+        'privacy': 'מדיניות פרטיות',
+        'browse': 'עיינו בטיפיטקה',
+    },
+    'fa': {
+        'title': 'E-Piṭaka — تیپیتاکا (فارسی)',
+        'description': ('تیپیتاکای پالی (ویرایش چَتّهه سَنگایانا) را با ترجمهٔ سطر به '
+                        'سطر به فارسی، انگلیسی، سینهالی، تایلندی، تامیلی، لائو، برمه‌ای '
+                        'و ویتنامی بخوانید. رایگان، قابل جست‌وجو، مناسب موبایل.'),
+        'h1': 'تیپیتاکای پالی را بخوانید — ویرایش چَتّهه سَنگایانا',
+        'intro': ('E-Piṭaka ویرایش دیجیتال رایگان تیپیتاکای چَتّهه سَنگایانا (قانون '
+                  'پالی شورای ششم بودایی) است، با ترجمهٔ سطر به سطر به {count} زبان — '
+                  'فارسی، انگلیسی، سینهالی، تایلندی، تامیلی، لائو، برمه‌ای و ویتنامی. '
+                  'سوتّه، وینیه و ابهیدهمّه پیته‌که را بخوانید، در متن کامل جست‌وجو '
+                  'کنید و با اپلیکیشن رایگان موبایل مطالعه کنید.'),
+        'popular': 'کتاب‌های محبوب',
+        'translations': 'ترجمه‌ها:',
+        'about': 'دربارهٔ پروژهٔ ترجمه',
+        'privacy': 'سیاست حریم خصوصی',
+        'browse': 'مرور تیپیتاکا',
+    },
+    'tl': {
+        'title': 'E-Piṭaka — Tipiṭaka (Tagalog)',
+        'description': ('Basahin ang Tipiṭaka sa Pāli (edisyon ng Chaṭṭha Saṅgāyana) na '
+                        'may salin sa bawat linya sa Tagalog, Ingles, Sinhala, Thai, '
+                        'Tamil, Lao, Burmese at Vietnamese. Libre, mahahanap, madaling '
+                        'gamitin sa mobile.'),
+        'h1': 'Basahin ang Tipiṭaka sa Pāli — edisyon ng Chaṭṭha Saṅgāyana',
+        'intro': ('Ang E-Piṭaka ay isang libreng digital na edisyon ng Tipiṭaka '
+                  'Chaṭṭha Saṅgāyana (ang Pāli canon ng Ikaanim na Konseho ng Budismo), '
+                  'na may salin sa bawat linya sa {count} wika — Tagalog, Ingles, '
+                  'Sinhala, Thai, Tamil, Lao, Burmese at Vietnamese. Basahin ang Sutta, '
+                  'Vinaya at Abhidhamma Piṭaka, maghanap sa buong teksto, at mag-aral '
+                  'gamit ang libreng mobile app.'),
+        'popular': 'Mga sikat na aklat',
+        'translations': 'Mga salin:',
+        'about': 'Tungkol sa proyekto ng salin',
+        'privacy': 'Patakaran sa privacy',
+        'browse': 'Tumingin sa Tipiṭaka',
+    },
 }
 
 
@@ -654,6 +1114,31 @@ HOME_NAV_L10N = {
     'km': {'canon': 'មើលព្រះត្រៃបិដកទាំងមូល', 'download': 'ទាញយកសៀវភៅអេឡិចត្រូនិក (PDF, EPUB)'},
     'ko': {'canon': '전체 삼장 둘러보기', 'download': '전자책 다운로드 (PDF, EPUB)'},
     'ru': {'canon': 'Обзор всей Типитаки', 'download': 'Скачать электронные книги (PDF, EPUB)'},
+    'fr': {'canon': 'Parcourir tout le canon', 'download': 'Télécharger les ebooks (PDF, EPUB)'},
+    'cs': {'canon': 'Procházet celý kánon', 'download': 'Stáhnout e-knihy (PDF, EPUB)'},
+    'ms': {'canon': 'Jelajahi seluruh kanon', 'download': 'Muat turun e-buku (PDF, EPUB)'},
+    'mr': {'canon': 'संपूर्ण त्रिपिटक पहा', 'download': 'ईबुक डाउनलोड करा (PDF, EPUB)'},
+    'te': {'canon': 'పూర్తి త్రిపిటకను బ్రౌజ్ చేయండి', 'download': 'ఈబుక్‌లను డౌన్‌లోడ్ చేయండి (PDF, EPUB)'},
+    'gu': {'canon': 'સંપૂર્ણ ત્રિપિટક જુઓ', 'download': 'ઈ-બુક ડાઉનલોડ કરો (PDF, EPUB)'},
+    'pa': {'canon': 'ਪੂਰਾ ਤ੍ਰਿਪਿਟਕ ਵੇਖੋ', 'download': 'ਈ-ਕਿਤਾਬਾਂ ਡਾਊਨਲੋਡ ਕਰੋ (PDF, EPUB)'},
+    'kn': {'canon': 'ಸಂಪೂರ್ಣ ತ್ರಿಪಿಟಕವನ್ನು ನೋಡಿ', 'download': 'ಇ-ಪುಸ್ತಕಗಳನ್ನು ಡೌನ್‌ಲೋಡ್ ಮಾಡಿ (PDF, EPUB)'},
+    'ml': {'canon': 'മുഴുവൻ ത്രിപിടകവും കാണുക', 'download': 'ഇ-ബുക്കുകൾ ഡൗൺലോഡ് ചെയ്യുക (PDF, EPUB)'},
+    'or': {'canon': 'ସମ୍ପୂର୍ଣ୍ଣ ତ୍ରିପିଟକ ଦେଖନ୍ତୁ', 'download': 'ଇବୁକ୍ ଡାଉନଲୋଡ୍ କରନ୍ତୁ (PDF, EPUB)'},
+    'it': {'canon': 'Esplora l’intero canone', 'download': 'Scarica gli ebook (PDF, EPUB)'},
+    'pl': {'canon': 'Przeglądaj cały kanon', 'download': 'Pobierz e-booki (PDF, EPUB)'},
+    'uk': {'canon': 'Огляд усього канону', 'download': 'Завантажити електронні книги (PDF, EPUB)'},
+    'tr': {'canon': 'Tüm kanona göz at', 'download': 'E-kitapları indir (PDF, EPUB)'},
+    'el': {'canon': 'Περιηγηθείτε σε ολόκληρο τον κανόνα', 'download': 'Λήψη ηλεκτρονικών βιβλίων (PDF, EPUB)'},
+    'ro': {'canon': 'Explorați întregul canon', 'download': 'Descărcați cărți electronice (PDF, EPUB)'},
+    'hu': {'canon': 'A teljes kánon böngészése', 'download': 'E-könyvek letöltése (PDF, EPUB)'},
+    'sv': {'canon': 'Utforska hela kanon', 'download': 'Ladda ner e-böcker (PDF, EPUB)'},
+    'da': {'canon': 'Udforsk hele kanonen', 'download': 'Download e-bøger (PDF, EPUB)'},
+    'fi': {'canon': 'Selaa koko kaanonia', 'download': 'Lataa e-kirjat (PDF, EPUB)'},
+    'no': {'canon': 'Utforsk hele kanonen', 'download': 'Last ned e-bøker (PDF, EPUB)'},
+    'ar': {'canon': 'تصفح القانون الكامل', 'download': 'تنزيل الكتب الإلكترونية (PDF, EPUB)'},
+    'he': {'canon': 'עיינו בקאנון המלא', 'download': 'הורידו ספרים דיגיטליים (PDF, EPUB)'},
+    'fa': {'canon': 'مرور کل قانون', 'download': 'دانلود کتاب‌های الکترونیکی (PDF, EPUB)'},
+    'tl': {'canon': 'Tumingin sa buong canon', 'download': 'I-download ang mga ebook (PDF, EPUB)'},
 }
 
 # Legacy code aliases: old DB filenames / UI links may use these codes.
@@ -674,22 +1159,20 @@ def _canonical_lang(lang_code: str) -> str:
 def home_l10n(lang_code: str, count: int) -> dict:
     """Localized home-page strings (H1, intro, labels, title, description).
 
-    Falls back to English for languages without an entry; `intro` and
-    `description` get the {count} placeholder filled with the number of
-    available languages. Any language with a translation DB works out of
-    the box (English fallback) — adding a HOME_L10N entry only upgrades
-    its SEO copy to the native language.
+    Falls back to English for languages without an entry, and fills any
+    missing key from the English copy so a partial (title/description
+    only) entry for a new translation still ships localized SEO metadata.
+    `intro` and `description` get the {count} placeholder filled with the
+    number of available languages.
     """
     key = _canonical_lang(lang_code)
-    entry = HOME_L10N.get(key) or HOME_L10N.get(lang_code) or HOME_L10N['en']
-    nav = HOME_NAV_L10N.get(key) or HOME_NAV_L10N.get(lang_code) or HOME_NAV_L10N['en']
-    return {
-        **entry,
-        **nav,
-        'intro': entry['intro'].format(count=count),
-        'description': entry['description'].format(count=count)
-        if '{count}' in entry['description'] else entry['description'],
-    }
+    entry = HOME_L10N.get(key) or HOME_L10N.get(lang_code) or {}
+    nav = HOME_NAV_L10N.get(key) or HOME_NAV_L10N.get(lang_code) or {}
+    merged = {**HOME_L10N['en'], **entry, **HOME_NAV_L10N['en'], **nav}
+    merged['intro'] = merged['intro'].format(count=count)
+    if '{count}' in merged['description']:
+        merged['description'] = merged['description'].format(count=count)
+    return merged
 
 
 # Most-searched books, linked from the home page (server-rendered, so
