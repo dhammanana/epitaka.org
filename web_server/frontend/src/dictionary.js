@@ -90,7 +90,12 @@ export function initDictionary() {
 }
 
 export function attachPaliClickListeners(root) {
-  root.querySelectorAll('.sentence-row .pali-text').forEach(el => {
+  // Any reader Pāli text counts, not only text still inside a .sentence-row:
+  // paragraph mode moves the same elements into .para-block--pali.
+  root.querySelectorAll('.pali-text').forEach(el => {
+    if (el.closest('.section-heading-link, .section-heading-empty, .book-link-popup, .dict-suggestion-item')) return;
+    if (el.dataset.dictBound === 'true') return;
+    el.dataset.dictBound = 'true';
     if (!el.hasAttribute('title')) {
       el.setAttribute('title', 'Click a word to look it up in the dictionary');
     }

@@ -8,7 +8,7 @@
   <link rel="canonical" href="{{ canonical_url }}">
 
   <meta property="og:title"       content="E-Piṭaka Apps — Read the Pali Canon on every device">
-  <meta property="og:description" content="The entire Tipiṭaka with inline commentaries, AI-assisted translations and full-text search — now as a native app for Windows and Android, with more platforms coming.">
+  <meta property="og:description" content="The entire Tipiṭaka with inline commentaries, AI-assisted translations and full-text search — now as a native app for iOS, Android and Windows, with macOS in review.">
   <meta property="og:type"        content="website">
   <meta property="og:site_name"   content="E-Piṭaka">
   <meta property="og:url"         content="{{ canonical_url }}">
@@ -25,7 +25,7 @@
     "@type": "SoftwareApplication",
     "name": "ePitaka – Buddhist Canon",
     "applicationCategory": "Books",
-    "operatingSystem": "Windows, Android",
+    "operatingSystem": "Windows, Android, iOS, macOS",
     "url": {{ canonical_url | tojson }},
     "description": "The entire Pali Canon with inline commentaries, AI-assisted translations and full-text search, as a free native app.",
     "inLanguage": "multi",
@@ -327,6 +327,23 @@
       0%, 100% { opacity: 0.35; transform: scale(1); }
       50%      { opacity: 1;    transform: scale(1.25); }
     }
+    .dl-links {
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
+      margin-top: 12px;
+    }
+    .dl-links a,
+    .dl-links span {
+      padding: 6px 14px; border-radius: 980px;
+      border: 0.5px solid rgba(255,255,255,0.16);
+      color: #86868b; font-size: 11px; font-weight: 600;
+      letter-spacing: 0.5px; text-transform: uppercase;
+      transition: border-color 0.2s, color 0.2s, background 0.2s;
+    }
+    .dl-links span { cursor: default; }
+    .dl-links a:hover {
+      border-color: #c9a96e; color: #c9a96e;
+      background: rgba(201,169,110,0.08);
+    }
     .platform-card.soon { opacity: 0.62; }
     .platform-card.soon:hover { transform: none; }
 
@@ -440,13 +457,17 @@
     translations — to a fast, beautifully simple app. Free and open source.
   </p>
   <div class="store-row" id="storeRow">
-    <a class="store-btn" href="https://apps.microsoft.com/detail/9nr3sjfr6cf9?hl=en-us&amp;gl=US" target="_blank" rel="noopener noreferrer">
-      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5 10.5 4.4v7.1H3V5.5zM11.5 4.2 21 3v8.5h-9.5V4.2zM3 12.5h7.5v7.1L3 18.5v-6zM11.5 12.5H21V21l-9.5-1.3v-7.2z"/></svg>
-      Get it from Microsoft Store
+    <a class="store-btn" href="https://apps.apple.com/app/epitaka-tipitaka-ai-trans/id6830715108" target="_blank" rel="noopener noreferrer">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.03 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.702"/></svg>
+      Download on the App Store
     </a>
     <a class="store-btn" href="https://play.google.com/store/apps/details?id=com.dn.epitaka" target="_blank" rel="noopener noreferrer">
       <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4.3 2.9c-.3.3-.4.8-.4 1.4v15.4c0 .6.2 1.1.5 1.4l.1.1 8.6-8.6v-1L4.4 2.8l-.1.1zM15.3 10.5l-2.2-2.2 2.2-2.2 3.9 2.2c1.1.6 1.1 1.7 0 2.4l-3.9 2.2-2.2-2.2-.8-.2zm0 0-3-2.1L4.5 2.9c.4-.2.9-.2 1.4.1l9.4 5.3-3 2.2zM12.3 15.6l-2.2-2.2-5.3 3-.1.1c.4.7 1.3.8 2.2.4l5.4-3.3z"/></svg>
       Get it on Google Play
+    </a>
+    <a class="store-btn" href="https://apps.microsoft.com/detail/9nr3sjfr6cf9?hl=en-us&amp;gl=US" target="_blank" rel="noopener noreferrer">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5 10.5 4.4v7.1H3V5.5zM11.5 4.2 21 3v8.5h-9.5V4.2zM3 12.5h7.5v7.1L3 18.5v-6zM11.5 12.5H21V21l-9.5-1.3v-7.2z"/></svg>
+      Get it from Microsoft Store
     </a>
   </div>
   <div class="hero-phones" id="heroPhones">
@@ -595,8 +616,9 @@
   <div class="section-label reveal">Availability</div>
   <h2 class="section-title reveal">Download <span class="gold">E-Piṭaka</span></h2>
   <p class="section-desc reveal">
-    Available now for Windows and Android. Everyone else — we are building it,
-    in the same calm spirit as the reading experience.
+    Available now for iOS, Android and Windows. The macOS app is in review on
+    the App Store — the same listing as iOS — with a direct .dmg build below.
+    Linux builds and the ebook packs are ready too.
   </p>
 
   <div class="platforms-grid stagger-children">
@@ -610,6 +632,10 @@
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5 10.5 4.4v7.1H3V5.5zM11.5 4.2 21 3v8.5h-9.5V4.2zM3 12.5h7.5v7.1L3 18.5v-6zM11.5 12.5H21V21l-9.5-1.3v-7.2z"/></svg>
         Microsoft Store
       </a>
+      <div class="dl-links">
+        <a href="https://github.com/dhammanana/epitaka_app/releases/latest/download/epitaka.msix">MSIX</a>
+        <a href="https://github.com/dhammanana/epitaka_app/releases/latest/download/epitaka-windows-x64-setup.exe">EXE</a>
+      </div>
     </div>
 
     <div class="platform-card available reveal">
@@ -622,47 +648,80 @@
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4.3 2.9c-.3.3-.4.8-.4 1.4v15.4c0 .6.2 1.1.5 1.4l.1.1 8.6-8.6v-1L4.4 2.8l-.1.1zM15.3 10.5l-2.2-2.2 2.2-2.2 3.9 2.2c1.1.6 1.1 1.7 0 2.4l-3.9 2.2-2.2-2.2-.8-.2zm0 0-3-2.1L4.5 2.9c.4-.2.9-.2 1.4.1l9.4 5.3-3 2.2zM12.3 15.6l-2.2-2.2-5.3 3-.1.1c.4.7 1.3.8 2.2.4l5.4-3.3z"/></svg>
         Google Play
       </a>
+      <div class="dl-links">
+        <a href="https://github.com/dhammanana/epitaka_app/releases/latest/download/app-prod-release.apk">Download APK</a>
+      </div>
     </div>
 
-    <div class="platform-card soon reveal">
+    <div class="platform-card available reveal">
       <div class="platform-icon">
-        <svg viewBox="0 0 24 24" aria-label="macOS"><g fill="none" stroke="#6e6e73" stroke-width="1.5" stroke-linecap="round"><rect x="4" y="5" width="16" height="10" rx="1.6"/><path d="M2.5 18.5h19"/><path d="M10 15.4 8.6 18.5M14 15.4l1.4 3.1"/></g></svg>
+        <svg viewBox="0 0 24 24" aria-label="macOS"><g fill="none" stroke="#c9a96e" stroke-width="1.5" stroke-linecap="round"><rect x="4" y="5" width="16" height="10" rx="1.6"/><path d="M2.5 18.5h19"/><path d="M10 15.4 8.6 18.5M14 15.4l1.4 3.1"/></g></svg>
       </div>
       <h4>macOS</h4>
-      <p>Mac, Apple silicon ready</p>
-      <span class="soon-badge">Coming soon</span>
+      <p>Mac, Apple silicon ready · same app as iOS</p>
+      <a class="store-btn" href="https://github.com/dhammanana/epitaka_app/releases/latest/download/epitaka-macos.dmg">
+        Download .dmg
+      </a>
+      <div class="dl-links">
+        <span>App Store · In review</span>
+      </div>
     </div>
 
-    <div class="platform-card soon reveal">
+    <div class="platform-card available reveal">
       <div class="platform-icon">
-        <svg viewBox="0 0 24 24" aria-label="iOS"><rect x="6.5" y="2.5" width="11" height="19" rx="2.6" fill="none" stroke="#6e6e73" stroke-width="1.5"/><path d="M10.5 18.7h3" stroke="#6e6e73" stroke-width="1.5" stroke-linecap="round"/><circle cx="12" cy="12" r="2.6" fill="none" stroke="#6e6e73" stroke-width="1.5"/></svg>
+        <svg viewBox="0 0 24 24" aria-label="iOS"><rect x="6.5" y="2.5" width="11" height="19" rx="2.6" fill="none" stroke="#c9a96e" stroke-width="1.5"/><path d="M10.5 18.7h3" stroke="#c9a96e" stroke-width="1.5" stroke-linecap="round"/><circle cx="12" cy="12" r="2.6" fill="none" stroke="#c9a96e" stroke-width="1.5"/></svg>
       </div>
       <h4>iOS</h4>
       <p>iPhone &amp; iPad</p>
-      <span class="soon-badge">Coming soon</span>
+      <a class="store-btn" href="https://apps.apple.com/app/epitaka-tipitaka-ai-trans/id6830715108" target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.03 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.702"/></svg>
+        App Store
+      </a>
     </div>
 
-    <div class="platform-card soon reveal">
+    <div class="platform-card available reveal">
       <div class="platform-icon">
-        <svg viewBox="0 0 24 24" aria-label="Linux"><rect x="3" y="4" width="18" height="16" rx="2.4" fill="none" stroke="#6e6e73" stroke-width="1.5"/><path d="m7 9.5 3 2.5-3 2.5" stroke="#6e6e73" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.5 15h4.5" stroke="#6e6e73" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <svg viewBox="0 0 24 24" aria-label="Linux"><rect x="3" y="4" width="18" height="16" rx="2.4" fill="none" stroke="#c9a96e" stroke-width="1.5"/><path d="m7 9.5 3 2.5-3 2.5" stroke="#c9a96e" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M12.5 15h4.5" stroke="#c9a96e" stroke-width="1.5" stroke-linecap="round"/></svg>
       </div>
       <h4>Linux</h4>
-      <p>Deb, RPM &amp; Flatpak</p>
-      <span class="soon-badge">Coming soon</span>
+      <p>AppImage, Deb &amp; tar.gz</p>
+      <a class="store-btn" href="https://github.com/dhammanana/epitaka_app/releases/latest/download/epitaka-linux-x64.AppImage">
+        Download AppImage
+      </a>
+      <div class="dl-links">
+        <a href="https://github.com/dhammanana/epitaka_app/releases/latest/download/epitaka-linux-x64.deb">DEB</a>
+        <a href="https://github.com/dhammanana/epitaka_app/releases/latest/download/epitaka-linux-x64.tar.gz">TAR.GZ</a>
+      </div>
     </div>
 
-    <div class="platform-card soon reveal">
+    <div class="platform-card available reveal">
       <div class="platform-icon">
-        <svg viewBox="0 0 24 24" aria-label="Ebooks"><path fill="none" stroke="#6e6e73" stroke-width="1.5" d="M12 6.5c-2-1.4-4.4-1.9-6.5-2h-.3v13h.3c2.1.1 4.5.6 6.5 2 2-1.4 4.4-1.9 6.5-2h.3v-13h-.3c-2.1.1-4.5.6-6.5 2Z"/><path d="M12 6.5v13" stroke="#6e6e73" stroke-width="1.5"/></svg>
+        <svg viewBox="0 0 24 24" aria-label="Ebooks"><path fill="none" stroke="#c9a96e" stroke-width="1.5" d="M12 6.5c-2-1.4-4.4-1.9-6.5-2h-.3v13h.3c2.1.1 4.5.6 6.5 2 2-1.4 4.4-1.9 6.5-2h.3v-13h-.3c-2.1.1-4.5.6-6.5 2Z"/><path d="M12 6.5v13" stroke="#c9a96e" stroke-width="1.5"/></svg>
       </div>
       <h4>Ebooks</h4>
-      <p>The app bundle as PDF &amp; EPUB</p>
-      <span class="soon-badge">Coming soon</span>
+      <p>PDF, EPUB, DOCX &amp; Markdown</p>
+      <a class="store-btn" href="{{ base_url }}/en/download">
+        Download ebooks
+      </a>
+    </div>
+
+    <div class="platform-card available reveal">
+      <div class="platform-icon">
+        <svg viewBox="0 0 24 24" aria-label="Database"><g fill="none" stroke="#c9a96e" stroke-width="1.5"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.66 3.13 3 7 3s7-1.34 7-3V6"/><path d="M5 12v6c0 1.66 3.13 3 7 3s7-1.34 7-3v-6"/></g></svg>
+      </div>
+      <h4>Database</h4>
+      <p>Latest translation database</p>
+      <a class="store-btn" href="https://github.com/dhammanana/epitaka_app/releases/download/latest/epitaka.zip">
+        Download database
+      </a>
     </div>
   </div>
 
   <p class="ebook-note reveal">
-    Can't wait for the ebook bundles? Plain <a href="{{ base_url }}/en/download" rel="nofollow">Tipitaka PDF, EPUB, DOCX &amp; Markdown packs</a> are already available — the same text the app reads today.
+    Every language pack — PDF, EPUB, DOCX &amp; Markdown — is listed on the
+    <a href="{{ base_url }}/en/download" rel="nofollow">ebook download page</a>,
+    published from the
+    <a href="https://github.com/dhammanana/epitaka.org/tags" target="_blank" rel="noopener noreferrer">epitaka.org releases</a>.
   </p>
 </section>
 
@@ -673,6 +732,10 @@
     <h2 class="reveal">Carry the Tipiṭaka<br>with <span class="gold">you</span></h2>
     <p class="reveal" style="transition-delay:0.1s;">Free. Open source. For everyone.</p>
     <div class="store-row reveal" style="transition-delay:0.2s;display:flex;position:relative;z-index:2;">
+      <a class="store-btn" href="https://apps.apple.com/app/epitaka-tipitaka-ai-trans/id6830715108" target="_blank" rel="noopener noreferrer">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.03 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.702"/></svg>
+        App Store
+      </a>
       <a class="store-btn" href="https://apps.microsoft.com/detail/9nr3sjfr6cf9?hl=en-us&amp;gl=US" target="_blank" rel="noopener noreferrer">
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.5 10.5 4.4v7.1H3V5.5zM11.5 4.2 21 3v8.5h-9.5V4.2zM3 12.5h7.5v7.1L3 18.5v-6zM11.5 12.5H21V21l-9.5-1.3v-7.2z"/></svg>
         Microsoft Store

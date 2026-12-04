@@ -2,8 +2,8 @@
  * app-banner.js
  * ─────────────────────────────────────────────────────────────
  * Small, dismissible banner inviting readers on supported platforms
- * (Android, Windows, …) to open the E-Piṭaka native app instead of
- * continuing in the browser.
+ * (iOS, Android, Windows, macOS) to open the E-Piṭaka native app
+ * instead of continuing in the browser.
  *
  * Platform matrix:
  *   Add a platform by appending an entry to APP_STORES with a
@@ -16,8 +16,10 @@
  *   - auto-fades after a few seconds so it never blocks reading.
  */
 
-// Order matters: the first detect() that matches wins. Mobile user agents
-// never contain "Windows NT", so the windows entry is safe checked later.
+// Order matters: the first detect() that matches wins. iPadOS reports a
+// desktop "Macintosh" user agent, so it is tested before macOS; mobile
+// user agents never contain "Windows NT", so Windows is safe to check last.
+const IOS_APP_URL = 'https://apps.apple.com/app/epitaka-tipitaka-ai-trans/id6830715108';
 const APP_STORES = {
   android: {
     name:   'Google Play',
@@ -26,6 +28,23 @@ const APP_STORES = {
     detect: () => /Android/i.test(navigator.userAgent),
     url:    'https://play.google.com/store/apps/details?id=com.dn.epitaka',
   },
+  ios: {
+    name:   'App Store',
+    device: 'iPhone or iPad',
+    icon:   '📱',
+    detect: () => /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+                  (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1),
+    url:    IOS_APP_URL,
+  },
+  // The macOS app is the same App Store listing as iOS (Apple silicon /
+  // universal), so it shares the same link.
+  macos: {
+    name:   'App Store',
+    device: 'Mac',
+    icon:   '💻',
+    detect: () => /Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints <= 1,
+    url:    IOS_APP_URL,
+  },
   windows: {
     name:   'Microsoft Store',
     device: 'PC',
@@ -33,14 +52,6 @@ const APP_STORES = {
     detect: () => /Windows NT/i.test(navigator.userAgent),
     url:    'https://apps.microsoft.com/detail/9nr3sjfr6cf9?hl=en-us&gl=US',
   },
-  // ── Future platforms ────────────────────────────────────────
-  // ios: {
-  //   name:   'App Store',
-  //   device: 'phone',
-  //   icon:   '',
-  //   detect: () => /iPhone|iPad|iPod/i.test(navigator.userAgent),
-  //   url:    'https://apps.apple.com/app/id000000000',
-  // },
 };
 
 // sessionStorage — only nag once per session (covers multi-book navigation)

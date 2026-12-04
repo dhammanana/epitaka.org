@@ -135,14 +135,121 @@
   </svg>
 
   <div id="home-landing">
-    <div class="landing-wordmark">E-<span>Piṭaka</span></div>
-    <div class="landing-tagline">Chaṭṭha Saṅgāyana Tipiṭaka</div>
+    <div class="landing-hero">
+      <div class="landing-wordmark">E-<span>Piṭaka</span></div>
+      <div class="landing-tagline">Chaṭṭha Saṅgāyana Tipiṭaka</div>
 
-    <button id="open-books-btn" type="button">☸ {{ seo_home.browse }}</button>
-    <p class="landing-lang-hint">
-      Reading in <strong>{{ lang_info.native_name }}</strong> ·
-      change the translation from the top bar
-    </p>
+      <button id="open-books-btn" type="button">☸ {{ seo_home.browse }}</button>
+      <p class="landing-lang-hint">
+        Reading in <strong>{{ lang_info.native_name }}</strong> ·
+        change the translation from the top bar
+      </p>
+    </div>
+
+    {# Native app downloads: a compact platform grid mirroring the app page.
+       Store buttons plus direct build downloads from the latest GitHub
+       release, so every platform is reachable without leaving the home page. #}
+    <section class="landing-apps" aria-label="Download the E-Piṭaka app">
+      <p class="landing-apps-label">Get the E-Piṭaka app</p>
+      <div class="landing-platforms">
+      <div class="lp-card">
+        <div class="lp-icon">
+          <svg viewBox="0 0 24 24"><path fill="currentColor" d="M3 5.5 10.5 4.4v7.1H3V5.5zM11.5 4.2 21 3v8.5h-9.5V4.2zM3 12.5h7.5v7.1L3 18.5v-6zM11.5 12.5H21V21l-9.5-1.3v-7.2z"/></svg>
+        </div>
+        <h3>Windows</h3>
+        <p>Windows 10 (17763.0) or later · x64</p>
+        <div class="lp-actions">
+          <a class="lp-btn" href="https://apps.microsoft.com/detail/9nr3sjfr6cf9?hl=en-us&amp;gl=US" target="_blank" rel="noopener noreferrer">Microsoft Store</a>
+          <div class="lp-downloads">
+            <a href="https://github.com/dhammanana/epitaka_app/releases/latest/download/epitaka.msix">MSIX</a>
+            <a href="https://github.com/dhammanana/epitaka_app/releases/latest/download/epitaka-windows-x64-setup.exe">EXE</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="lp-card">
+        <div class="lp-icon">
+          <svg viewBox="0 0 24 24"><path fill="currentColor" d="M17.36 9.35c.5 0 .91.41.91.92v5.02c0 .51-.41.92-.91.92s-.91-.41-.91-.92v-5.02c0-.51.41-.92.91-.92zm-10.72 0c.5 0 .91.41.91.92v5.02c0 .51-.41.92-.91.92s-.91-.41-.91-.92v-5.02c0-.51.41-.92.91-.92zm.62-.6c0-2.79 2.16-5.06 4.83-5.06s4.83 2.27 4.83 5.06v.66H7.26v-.66zm3.53-3.93-.71-.86c-.07-.08-.05-.2.03-.26.08-.07.2-.05.26.03l.76.92c.41-.15.85-.24 1.32-.24s.91.09 1.32.24l.76-.92c.06-.08.18-.1.26-.03.08.06.1.18.03.26l-.71.86c1.21.71 2.03 2 2.03 3.5H7.26c0-1.5.82-2.79 2.03-3.5z"/><circle fill="currentColor" cx="10.6" cy="5.9" r=".55"/><circle fill="currentColor" cx="13.4" cy="5.9" r=".55"/></svg>
+        </div>
+        <h3>Android</h3>
+        <p>Android 6.0 or later · phones &amp; tablets</p>
+        <div class="lp-actions">
+          <a class="lp-btn" href="https://play.google.com/store/apps/details?id=com.dn.epitaka" target="_blank" rel="noopener noreferrer">Google Play</a>
+          <div class="lp-downloads">
+            <a href="https://github.com/dhammanana/epitaka_app/releases/latest/download/app-prod-release.apk">APK</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="lp-card">
+        <div class="lp-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="4" y="5" width="16" height="10" rx="1.6"/><path d="M2.5 18.5h19"/><path d="M10 15.4 8.6 18.5M14 15.4l1.4 3.1"/></svg>
+        </div>
+        <h3>macOS</h3>
+        <p>Mac, Apple silicon ready · same app as iOS</p>
+        <div class="lp-actions">
+          <a class="lp-btn" href="https://github.com/dhammanana/epitaka_app/releases/latest/download/epitaka-macos.dmg">Download .dmg</a>
+          <div class="lp-downloads">
+            <span class="lp-soon">App Store · in review</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="lp-card">
+        <div class="lp-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="6.5" y="2.5" width="11" height="19" rx="2.6"/><path d="M10.5 18.7h3" stroke-linecap="round"/><circle cx="12" cy="12" r="2.6"/></svg>
+        </div>
+        <h3>iOS</h3>
+        <p>iPhone &amp; iPad</p>
+        <div class="lp-actions">
+          <a class="lp-btn" href="https://apps.apple.com/app/epitaka-tipitaka-ai-trans/id6830715108" target="_blank" rel="noopener noreferrer">App Store</a>
+          <div class="lp-downloads" aria-hidden="true"></div>
+        </div>
+      </div>
+
+      <div class="lp-card">
+        <div class="lp-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.4"/><path d="m7 9.5 3 2.5-3 2.5"/><path d="M12.5 15h4.5"/></svg>
+        </div>
+        <h3>Linux</h3>
+        <p>AppImage, Deb &amp; tar.gz</p>
+        <div class="lp-actions">
+          <a class="lp-btn" href="https://github.com/dhammanana/epitaka_app/releases/latest/download/epitaka-linux-x64.AppImage">Download AppImage</a>
+          <div class="lp-downloads">
+            <a href="https://github.com/dhammanana/epitaka_app/releases/latest/download/epitaka-linux-x64.deb">DEB</a>
+            <a href="https://github.com/dhammanana/epitaka_app/releases/latest/download/epitaka-linux-x64.tar.gz">TAR.GZ</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="lp-card">
+        <div class="lp-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 6.5c-2-1.4-4.4-1.9-6.5-2h-.3v13h.3c2.1.1 4.5.6 6.5 2 2-1.4 4.4-1.9 6.5-2h.3v-13h-.3c-2.1.1-4.5.6-6.5 2Z"/><path d="M12 6.5v13"/></svg>
+        </div>
+        <h3>Ebooks</h3>
+        <p>PDF, EPUB, DOCX &amp; Markdown</p>
+        <div class="lp-actions">
+          <a class="lp-btn" href="{{ base_url }}/en/download">Download ebooks</a>
+          <div class="lp-downloads" aria-hidden="true"></div>
+        </div>
+      </div>
+
+      <div class="lp-card">
+        <div class="lp-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.66 3.13 3 7 3s7-1.34 7-3V6"/><path d="M5 12v6c0 1.66 3.13 3 7 3s7-1.34 7-3v-6"/></svg>
+        </div>
+        <h3>Database</h3>
+        <p>Latest translation database</p>
+        <div class="lp-actions">
+          <a class="lp-btn" href="https://github.com/dhammanana/epitaka_app/releases/download/latest/epitaka.zip">Download database</a>
+          <div class="lp-downloads">
+            <a href="https://github.com/dhammanana/epitaka_app/releases/download/latest/dpd-dictionary.zip">DPD</a>
+            <a href="https://github.com/dhammanana/epitaka_app/releases/download/latest/embeddings.zip">Embeddings</a>
+          </div>
+        </div>
+      </div>
+      </div>
+    </section>
   </div>
 
   {# ── Server-rendered content for search engines ──────────────────
@@ -292,6 +399,14 @@
             </div>
 
             <div class="modal-field">
+              <label class="field-label">Grouping</label>
+              <div class="radio-group">
+                <label class="radio-label"><input type="radio" name="grouping" value="sentence">  ≡ By Sentence</label>
+                <label class="radio-label"><input type="radio" name="grouping" value="paragraph"> ¶ By Paragraph</label>
+              </div>
+            </div>
+
+            <div class="modal-field">
               <label class="check-label">
                 <input type="checkbox" id="cb-load-attha" name="load_attha">
                 Show cross-book links
@@ -359,7 +474,7 @@
       <div class="credit-item">
         <span class="ci-icon">📜</span>
         <span>Translation supported by Myanmar Nissaya texts, digitalized by
-          <a href="https://wikipali.org" target="_blank" rel="noopener">wikipali.org</a>
+          <a href="https://www.wikipali.cc/library/tipitaka/" target="_blank" rel="noopener">wikipali.org</a>
         </span>
       </div>
 

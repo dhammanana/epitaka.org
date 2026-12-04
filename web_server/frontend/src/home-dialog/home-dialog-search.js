@@ -180,6 +180,7 @@ export class HomeDialogSearch {
     this._ftsTotalPages      = 1;
     this._ftsWords           = [];
     this._ftsLoading         = false;
+    this._ftsReqId           = 0;      // token to discard superseded responses
     this._ftsExpandedBookId  = null;   // which book card is currently expanded (accordion)
     this._lastSelectedUrl    = null;
   }
@@ -332,16 +333,22 @@ export class HomeDialogSearch {
   /* ── Filter change handler ───────────────────────────────── */
 
   _onFilterChange() {
-    if (!this._lastResults || !this._lastQuery) return;
+    if (!this._lastQuery) return;
 
     if (this._lastType === 'headings') {
-      const filtered = this.bookFilter.filterResults(this._lastResults);
+      const filtered = this.bookFilter.filterResults(this._lastResults || []);
       this._renderHeadingResults(filtered, this._lastQuery);
     } else if (this._lastType === 'pali-def') {
-      const filtered = this.bookFilter.filterResults(this._lastResults);
+      const filtered = this.bookFilter.filterResults(this._lastResults || []);
       this._renderDictResults(filtered, this._lastQuery);
+    } else if (this._lastType === 'fulltext') {
+      // FTS filtering happens server-side, so re-fetch page 1 with the
+      // new pitaka/layer params.
+      this._ftsPage = 1;
+      this._ftsExpandedBookId = null;
+      this._ftsData = null;
+      this._executeFtsSearch(this._lastQuery);
     }
-    // FTS re-fetches from API when filter changes (handled by storing _ftsData)
   }
 
   /* ── Input & autocomplete ────────────────────────────────── */
@@ -739,7 +746,9 @@ export class HomeDialogSearch {
   /* ── FTS search ─────────────────────────────────────────── */
 
   async _executeFtsSearch(q, page = null) {
-    if (this._ftsLoading) return;
+    // Allow a newer search (e.g. a filter change) to supersede one still
+    // in flight; stale responses are discarded via the request token.
+    const reqId = ++this._ftsReqId;
     this._ftsLoading = true;
 
     if (page !== null) this._ftsPage = page;
@@ -758,6 +767,7 @@ export class HomeDialogSearch {
     this._showResultsLoading();
 
     const data = await this._apiFetch(`${this.baseUrl}/api/fts_search?${params}`);
+    if (reqId !== this._ftsReqId) return;   // a newer search has taken over
     this._ftsLoading = false;
 
     if (!data) {

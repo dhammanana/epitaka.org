@@ -16,7 +16,7 @@
   --border:       #e8e0d5;
   --accent:       #8b5e3c;
   --accent-light: #f5ede4;
-  --pali-color:   #7c2d12;
+  --pali-color:   #000000;
   --trans-color:  #1e3a5f;
   --text:         #2d2420;
   --muted:        #8a7a6e;
@@ -99,7 +99,15 @@
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 html  { scroll-behavior: smooth; }
-body  { font-family: var(--font-sans); background: var(--bg); color: var(--text); min-height: 100vh; }
+body  {
+  font-family: var(--font-sans);
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
 
 /* ── Top bar ───────────────────────────────── */
 #topbar {
@@ -788,13 +796,18 @@ body  { font-family: var(--font-sans); background: var(--bg); color: var(--text)
   margin-bottom: 0.2rem;
   padding: 0.2rem 0.8rem;
   border-radius: 4px;
-  transition: background 0.12s;
-}
-.sentence-row:hover {
-  background: color-mix(in srgb, var(--text) 4%, transparent);
 }
 .sentence-row:last-child {
   margin-bottom: 0;
+}
+
+/* Text selection comes first: no row hover wash and no mobile tap flash, so
+   dragging to select/copy a phrase stays visible and easy. */
+.pali-text,
+.translation-text,
+.sentence-row {
+  -webkit-tap-highlight-color: transparent;
+  user-select: text;
 }
 
 /* Page number badge — right-corner separator like a printed book */
@@ -827,7 +840,10 @@ body  { font-family: var(--font-sans); background: var(--bg); color: var(--text)
   user-select: all;
 }
 
-/* Side-by-side layout: pali left, translation right, same row */
+/* Side-by-side layout: pali left, translation right, same row.
+   JS wraps the Pāli text + its book-link chips in .srow-col--pali and the
+   translation in .srow-col--trans, so the chips stay under the Pāli line
+   instead of being auto-placed into the translation column. */
 .sentence-row.side-by-side {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -843,6 +859,66 @@ body  { font-family: var(--font-sans); background: var(--bg); color: var(--text)
 .sentence-row.side-by-side .ra-note-panel {
   grid-column: 1 / -1;
 }
+
+.srow-col { min-width: 0; }
+.srow-col--pali,
+.srow-col--trans { align-self: start; }
+.srow-col--pali > .page-num-badge { display: block; }
+
+/* ── Paragraph grouping (client-side) ──────────────────────────
+   Every .para-group can be turned into: Pāli paragraph, then its book-link
+   chips, then the translation paragraph. Side-by-side puts the Pāli+chips
+   in the left column and the translation in the right column. */
+.para-block { min-width: 0; }
+.para-block--pali > .pali-text,
+.para-block--trans > .translation-text { display: inline; }
+.para-block .page-num-badge {
+  display: inline-block;
+  margin: 0 0.15rem;
+  border-top: none;
+}
+
+.para-book-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 0.25rem;
+  margin-top: 0.3rem;
+}
+.para-link-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1rem 0.25rem;
+}
+.para-link-group .book-link-badge,
+.para-link-group .book-link-more { margin-left: 0; }
+
+.para-actions:empty { display: none; }
+.para-actions:not(:empty) { margin-top: 0.35rem; }
+.para-actions .sentence-row { padding: 0; margin: 0; }
+
+/* Paragraph view is a clean continuous block: no vertical rule and no
+   divider between the Pāli run and its translation. Paragraphs themselves
+   keep their normal spacing. */
+.para-group--formatted {
+  border-left: none;
+  margin-left: 0;
+  padding-left: 0.9rem;
+}
+.para-group--formatted:not(.para-group--side) .para-block--trans {
+  margin-top: 0.45rem;
+}
+
+.para-group--formatted.para-group--side {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 0.75rem;
+  align-items: start;
+}
+.para-group--side > .para-block--pali { grid-column: 1; grid-row: 1; }
+.para-group--side > .para-book-links { grid-column: 1; grid-row: 2; }
+.para-group--side > .para-block--trans { grid-column: 2; grid-row: 1 / span 2; }
+.para-group--side > .para-actions { grid-column: 1 / -1; grid-row: 3; }
 
 /* Visibility logic for Action Buttons */
 [data-ra-mode="none"] .row-actions-bar { display: none !important; }
@@ -1321,6 +1397,43 @@ sup:hover::after { display: block; }
      stacked heading layout as clickable headings. */
   .section-heading-empty .section-heading-label {
     grid-column: 1 / -1;
+  }
+}
+
+/* ── Narrow phones: reclaim horizontal space ───────────────────────────
+   The desktop rhythm (nested section / para-group / sentence-row padding)
+   stacks up to a wide inset that leaves too little room for text on small
+   screens. Trim every horizontal layer here only. */
+@media (max-width: 539px) {
+  #main-content {
+    padding: 0.6rem 0.35rem 4rem;
+  }
+  .seo-breadcrumb,
+  .book-outline-link {
+    padding-left: 0.6rem;
+    padding-right: 0.6rem;
+  }
+  .section-heading-link,
+  .section-heading-empty {
+    padding-left: 0.6rem;
+    padding-right: 0.6rem;
+  }
+  .section-content {
+    padding: 0.4rem 0 0.25rem;
+  }
+  .section-overview,
+  .section-outline {
+    margin-left: 0.4rem;
+    margin-right: 0.4rem;
+    padding-left: 0.7rem;
+    padding-right: 0.7rem;
+  }
+  .para-group {
+    padding: 0.15rem 0.3rem 0.5rem 0.55rem;
+    margin-left: 0.1rem;
+  }
+  .sentence-row {
+    padding: 0.18rem 0.35rem;
   }
 }
 

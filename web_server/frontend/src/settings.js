@@ -62,8 +62,9 @@ export function defaultSettings() {
     pali:             true,
     translation:      true,
     layout:           'stacked',   // 'stacked' | 'sidebyside'
+    grouping:         'sentence',  // 'sentence' | 'paragraph'
     paliScript:       Script.RO,   // default Roman
-    paliColor:        '#7c2d12',
+    paliColor:        '#000000',
     transColor:       '#1e3a5f',
     actionButtons:    'line',      // 'line' | 'para' | 'none'
     fontSize:         22,          // px – applied to #main-content
@@ -85,6 +86,11 @@ export function loadSettings(lang) {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
     const merged = { ...defaultSettings(), ...saved };
+    // Migrate the old brown default to the new black default. Anything the
+    // user picked explicitly (i.e. not the old default) stays untouched.
+    if (typeof saved.paliColor !== 'string' || saved.paliColor.toLowerCase() === '#7c2d12') {
+      merged.paliColor = defaultSettings().paliColor;
+    }
     // When the user hasn't explicitly chosen a script, derive it from
     // the translation language so Pāli text matches the reader's language.
     if (!merged.scriptManuallySet && lang) {
@@ -168,7 +174,9 @@ export function applySettings(s) {
   document.body.setAttribute('data-ra-collapse', s.actionCollapse ? 'true' : 'false');
 
   const visibleCount = [s.pali, s.translation].filter(Boolean).length;
-  document.body.setAttribute('data-flow', visibleCount <= 1 ? 'true' : 'false');
+  const isParagraph = s.grouping === 'paragraph';
+  document.body.setAttribute('data-flow', (visibleCount <= 1 && !isParagraph) ? 'true' : 'false');
+  document.body.setAttribute('data-grouping', isParagraph ? 'paragraph' : 'sentence');
 
   // Language visibility
   document.querySelectorAll('.pali-text').forEach(el => el.style.display = s.pali ? '' : 'none');
@@ -184,15 +192,155 @@ export function applySettings(s) {
   applyLayout(s);
 }
 
+// ── Layout: sentence vs. paragraph grouping, stacked vs. side by side ──
+// Paragraph mode is built entirely in the browser from the existing
+// sentence rows, so the server keeps rendering one representation.
 function applyLayout(s) {
-  const singleTranslation = s.pali && s.translation;
+  const bothLanguages = s.pali && s.translation;
+  const isParagraph   = s.grouping === 'paragraph';
+  const sideBySide    = s.layout === 'sidebyside' && bothLanguages;
 
+  // Always rewind the previous per-row wrappers first: paragraph mode needs
+  // the original direct children of each .sentence-row.
+  _unwrapSentenceColumns();
+
+  if (isParagraph) {
+    _applyParagraphLayout(sideBySide);
+  } else {
+    _restoreParagraphLayout();
+    _wrapSentenceColumns(sideBySide);
+  }
+}
+
+// ── Sentence view: side-by-side row ──────────────────────────
+// Wraps the Pāli line + its book-link chips in a left column and the
+// translation in a right column, so chips always sit under the Pāli text
+// instead of flowing into the translation grid cell.
+function _wrapSentenceColumns(enabled) {
   document.querySelectorAll('.sentence-row').forEach(row => {
-    if (s.layout === 'sidebyside' && singleTranslation) {
-      row.classList.add('side-by-side');
-    } else {
-      row.classList.remove('side-by-side');
+    row.classList.toggle('side-by-side', enabled);
+    if (!enabled || row.classList.contains('srow-columns')) return;
+
+    const paliCol = document.createElement('div');
+    paliCol.className = 'srow-col srow-col--pali';
+    const transCol = document.createElement('div');
+    transCol.className = 'srow-col srow-col--trans';
+
+    const pali = row.querySelector(':scope > .pali-text');
+    if (pali) paliCol.appendChild(pali);
+    row.querySelectorAll(':scope > .page-num-badge').forEach(badge => paliCol.appendChild(badge));
+    row.querySelectorAll(':scope > .book-link-badge, :scope > .book-link-more')
+      .forEach(badge => paliCol.appendChild(badge));
+
+    const trans = row.querySelector(':scope > .translation-text');
+    if (trans) transCol.appendChild(trans);
+
+    row.insertBefore(paliCol, row.firstChild);
+    if (trans) row.appendChild(transCol);
+    row.classList.add('srow-columns');
+  });
+}
+
+function _unwrapSentenceColumns() {
+  document.querySelectorAll('.sentence-row.srow-columns').forEach(row => {
+    const cols = [...row.querySelectorAll(':scope > .srow-col')];
+    if (!cols.length) {
+      row.classList.remove('srow-columns');
+      return;
     }
+    // Put the original children back before any action/comment UI that was
+    // injected after page load, keeping the reader's row markup intact.
+    const anchor = row.querySelector('.row-actions-bar, .cmt-thread, .ra-note-panel');
+    const nodes = [];
+    cols.forEach(col => nodes.push(...col.children));
+    nodes.forEach(node => {
+      if (anchor) row.insertBefore(node, anchor);
+      else row.appendChild(node);
+    });
+    cols.forEach(col => col.remove());
+    row.classList.remove('srow-columns');
+  });
+}
+
+// ── Paragraph view: aggregate the sentences of each .para-group ──
+function _applyParagraphLayout(sideBySide) {
+  document.querySelectorAll('.para-group').forEach(pg => {
+    if (!pg.classList.contains('para-group--formatted')) {
+      const rows = [...pg.querySelectorAll(':scope > .sentence-row')];
+      if (!rows.length) return;
+
+      const paliBlock = document.createElement('div');
+      paliBlock.className = 'para-block para-block--pali';
+      const linksBlock = document.createElement('div');
+      linksBlock.className = 'para-book-links';
+      const transBlock = document.createElement('div');
+      transBlock.className = 'para-block para-block--trans';
+      const actionsBlock = document.createElement('div');
+      actionsBlock.className = 'para-actions';
+
+      rows.forEach(row => {
+        row._paraOrigNodes = [...row.childNodes];
+        row.classList.remove('side-by-side', 'srow-columns');
+
+        const pali = row.querySelector(':scope > .pali-text');
+        if (pali) paliBlock.appendChild(pali);
+        row.querySelectorAll(':scope > .page-num-badge')
+          .forEach(badge => paliBlock.appendChild(badge));
+
+        const trans = row.querySelector(':scope > .translation-text');
+        if (trans) transBlock.appendChild(trans);
+
+        const linkNodes = [...row.querySelectorAll(':scope > .book-link-badge, :scope > .book-link-more')];
+        if (linkNodes.length) {
+          const group = document.createElement('span');
+          group.className = 'para-link-group';
+          linkNodes.forEach(node => group.appendChild(node));
+          linksBlock.appendChild(group);
+        }
+
+        actionsBlock.appendChild(row);
+      });
+
+      _joinInlineChildren(paliBlock);
+      _joinInlineChildren(transBlock);
+
+      pg.appendChild(paliBlock);
+      if (linksBlock.childNodes.length) pg.appendChild(linksBlock);
+      if (transBlock.childNodes.length) pg.appendChild(transBlock);
+      pg.appendChild(actionsBlock);
+
+      pg.classList.add('para-group--formatted');
+      pg._paraRows = rows;
+    }
+    pg.classList.toggle('para-group--side', sideBySide);
+  });
+}
+
+function _restoreParagraphLayout() {
+  document.querySelectorAll('.para-group.para-group--formatted').forEach(pg => {
+    const rows = pg._paraRows || [];
+
+    rows.forEach(row => {
+      const anchor = row.firstChild;
+      (row._paraOrigNodes || []).forEach(node => row.insertBefore(node, anchor));
+      delete row._paraOrigNodes;
+    });
+
+    pg.querySelectorAll(':scope > .para-block, :scope > .para-book-links, :scope > .para-actions')
+      .forEach(el => el.remove());
+    rows.forEach(row => pg.appendChild(row));
+
+    pg.classList.remove('para-group--formatted', 'para-group--side');
+    delete pg._paraRows;
+  });
+}
+
+// The joined sentences are block <div>s; make them read as one inline run and
+// keep a space between adjacent sentences.
+function _joinInlineChildren(block) {
+  const children = [...block.children];
+  children.forEach((el, i) => {
+    if (i < children.length - 1) block.insertBefore(document.createTextNode(' '), el.nextSibling);
   });
 }
 
@@ -224,6 +372,8 @@ export function populateSettingsForm(s) {
 
   const layoutRadio = document.querySelector(`input[name="layout"][value="${s.layout}"]`);
   if (layoutRadio) layoutRadio.checked = true;
+  const groupingRadio = document.querySelector(`input[name="grouping"][value="${s.grouping || 'sentence'}"]`);
+  if (groupingRadio) groupingRadio.checked = true;
   const modeRadio = document.querySelector(`input[name="action-mode"][value="${s.actionButtons || 'line'}"]`);
   if (modeRadio) modeRadio.checked = true;
 
@@ -248,6 +398,7 @@ export function readSettingsForm() {
     pali:           _getChecked('cb-pali'),
     translation:    _getChecked('cb-translation'),
     layout:         document.querySelector('input[name="layout"]:checked')?.value || 'stacked',
+    grouping:       document.querySelector('input[name="grouping"]:checked')?.value || 'sentence',
     actionButtons:  document.querySelector('input[name="action-mode"]:checked')?.value || 'line',
     paliScript:     document.getElementById('pali-script-select')?.value || Script.RO,
     paliColor:      _getValue('color-pali'),

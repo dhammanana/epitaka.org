@@ -479,6 +479,14 @@
           </div>
 
           <div class="modal-field">
+            <label class="field-label">Grouping</label>
+            <div class="radio-group">
+              <label class="radio-label"><input type="radio" name="grouping" value="sentence">  ≡ By Sentence</label>
+              <label class="radio-label"><input type="radio" name="grouping" value="paragraph"> ¶ By Paragraph</label>
+            </div>
+          </div>
+
+          <div class="modal-field">
             <label class="check-label">
               <input type="checkbox" id="cb-load-attha" name="load_attha">
               Show cross-book links
@@ -546,7 +554,7 @@
     <div class="credit-item">
       <span class="ci-icon">📜</span>
       <span>Translation supported by Myanmar Nissaya texts, digitalized by
-        <a href="https://wikipali.org" target="_blank" rel="noopener">wikipali.org</a>
+        <a href="https://www.wikipali.cc/library/tipitaka/" target="_blank" rel="noopener">wikipali.org</a>
       </span>
     </div>
 
@@ -808,9 +816,11 @@
     document.querySelectorAll('.book-link-more').forEach(btn => {
       btn.addEventListener('click', function (e) {
         e.stopPropagation();
-        const row = this.closest('.sentence-row');
-        if (!row) return;
-        const hidden = row.querySelectorAll('.book-link-badge--hidden');
+        // In paragraph mode the chips live in a per-line group, not inside
+        // the sentence row, so look in the nearest group first.
+        const scope = this.closest('.para-link-group') || this.closest('.sentence-row');
+        if (!scope) return;
+        const hidden = scope.querySelectorAll('.book-link-badge--hidden');
         const n = hidden.length;
         const expanded = this.getAttribute('aria-expanded') === 'true';
         this.setAttribute('aria-expanded', expanded ? 'false' : 'true');

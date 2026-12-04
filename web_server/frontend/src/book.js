@@ -202,6 +202,7 @@ settingsForm.addEventListener('submit', e => {
   const s = readSettingsForm();
   s.scriptManuallySet = true;  // user explicitly chose a script
   saveSettings(s); setThemePreference(s.theme); applySettings(s); applyPaliScript(s.paliScript);
+  attachPaliClickListeners(document.getElementById('main-content'));
   _moveBookLinksToEndOfPara();
   settingsModal.classList.remove('show');
 });
@@ -402,6 +403,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   applySettings(s);
   applyPaliScript(s.paliScript);
   buildScriptOptions(document.getElementById('pali-script-select'), s.paliScript);
+  attachPaliClickListeners(document.getElementById('main-content'));
   _moveBookLinksToEndOfPara();
 
   // ── Language selector: set matching Pāli script on click ────
