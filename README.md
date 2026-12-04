@@ -68,7 +68,7 @@ The translations on E-Piṭaka are not machine-translated from scratch. They are
    - 🇬🇧 English: Bhikkhu Bodhi, Anandajoti Bhikkhu, E.B. Cowell, and others
    - 🇱🇰 Sinhala: [tipitaka.lk](https://tipitaka.lk)
    - 🇹🇭 Thai: Mahāmakut Royal Edition
-   - 🇲🇲 Myanmar Nissaya (interlinear): [wikipali.org](https://www.wikipali.cc/library/tipitaka/)
+   - 🇲🇲 Myanmar Nissaya (interlinear): [wikipali.cc](https://www.wikipali.cc/library/tipitaka/)
    - 🇻🇳 Vietnamese: [tamtangpaliviet.net](https://tamtangpaliviet.net)
 
 2. **Algorithmic Alignment** — Each source is matched to the VRI paragraph structure so the same passage can be compared across languages.
@@ -265,7 +265,7 @@ This project is open source. See the [GitHub repository](https://github.com/dham
 - **VRI (Vipassana Research Institute)** — For the Chaṭṭha Saṅgāyana digital edition
 - **Bhikkhu Bodhi** — English translations of the Nikāyas
 - **Anandajoti Bhikkhu** — English translations and Pāli resources
-- **[wikipali.org](https://www.wikipali.cc/library/tipitaka/)** — Myanmar Nissaya digitalization
+- **[wikipali.cc](https://www.wikipali.cc/library/tipitaka/)** — Myanmar Nissaya digitalization
 - **[tipitaka.lk](https://tipitaka.lk)** — Sinhala translations
 - **[Digital Pāli Dictionary](https://github.com/digitalpalidictionary/dpd-db)** — Pāli definitions
 - **Monks and teachers at IIT** — [theravado.com](https://theravado.com)
