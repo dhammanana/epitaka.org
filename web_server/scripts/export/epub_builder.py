@@ -426,16 +426,15 @@ body {{
   margin: 1em;
   color: #2d2420;
 }}
-.pali-text {{
   font-family: '{pali_font}', 'roman', 'Noto Sans', Verdana, sans-serif;
-  color: #7c2d12;
+  font-style: normal;
   font-size: 1.05em;
   line-height: 1.7;
 }}
 .translation-text {{
   font-family: '{trans_font}', 'roman', 'Noto Sans', Verdana, sans-serif;
+  font-style: italic;
   font-size: 0.95em;
-  color: #1e3a5f;
   line-height: 1.5;
   margin-top: 0.15em;
   padding-left: 0.8em;

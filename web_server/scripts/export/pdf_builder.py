@@ -350,23 +350,27 @@ class _PDF(FPDF):
 
     def _set_pali_font(self, script: str, size: int = 11):
         """Set font for Pāli text with HarfBuzz shaping enabled."""
-        self._set_script_font(script, size=size, bold=False)
+        self._set_script_font(script, size=size, bold=False, italic=False)
 
     def _set_pali_bold(self, script: str, size: int):
         """Set bold font for Pāli headings with shaping enabled."""
         self._set_script_font(script, size=size, bold=True)
 
-    def _set_trans_font(self, size: int = 9):
+    def _set_trans_font(self, size: int = 9, italic: bool = False):
         """Set font for translation text (script follows lang_code)."""
-        self._set_script_font(self._trans_script, size=size, bold=False)
+        self._set_script_font(self._trans_script, size=size, bold=False, italic=italic)
 
     def _trans_family(self) -> str:
         return _SCRIPT_FONTS.get(self._trans_script, ("roman",))[0]
 
-    def _set_script_font(self, script: str, size: int, bold: bool = False):
+    def _set_script_font(self, script: str, size: int, bold: bool = False, italic: bool = False):
         """Set a script font, falling back to roman if unavailable."""
         css_name = _SCRIPT_FONTS.get(script, ("roman",))[0]
-        style = "B" if bold else ""
+        style = ""
+        if bold:
+            style = "B"
+        elif italic:
+            style = "I"
         try:
             self.set_font(css_name, style=style, size=size)
         except Exception:
@@ -575,15 +579,13 @@ def _add_sentence(pdf: _PDF, s, script: str, vcounter, notes):
                 parts.append(f"[{num}]")
         pali = unicodedata.normalize("NFC", _strip_html("".join(parts)))
         pdf._set_pali_font(script)
-        pdf.set_text_color(*PALI_C)
         pdf.set_fallback_for(pali, _SCRIPT_FONTS.get(script, ("roman",))[0])
         pdf.multi_cell(0, 6, pali)
         pdf.set_x(pdf.l_margin)
         pdf.ln(1)
 
     if s.translation:
-        pdf._set_trans_font(9)
-        pdf.set_text_color(*TRANS_C)
+        pdf._set_trans_font(9, italic=True)
         trans = _to_markdown(s.translation)
         pdf.set_fallback_for(trans, pdf._trans_family())
         pdf.multi_cell(0, 5, trans, markdown=True)
@@ -593,7 +595,7 @@ def _add_sentence(pdf: _PDF, s, script: str, vcounter, notes):
 
 def _add_translation_text(pdf: _PDF, text: str):
     """Add a translation text line (e.g. section translation)."""
-    pdf._set_trans_font(9)
+    pdf._set_trans_font(9, italic=True)
     pdf.set_text_color(*TRANS_C)
     md = _to_markdown(text)
     pdf.set_fallback_for(md, pdf._trans_family())

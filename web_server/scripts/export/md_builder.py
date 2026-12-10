@@ -157,10 +157,10 @@ def _add_md_sent(lines, s, vcounter, notes):
                 num = vcounter.take()
                 notes.append((num, clean_variant_note(val)))
                 parts.append(f"[^{num}]")
-        lines.append(f"> **{_esc_md(_strip_html(''.join(parts)))}**")
+        lines.append(_esc_md(_strip_html(''.join(parts))))
         lines.append("")
     if s.translation:
-        lines.append(f"{_esc_md(_strip_html(s.translation))}")
+        lines.append(f"*{_esc_md(_strip_html(s.translation))}")
         lines.append("")
 
 

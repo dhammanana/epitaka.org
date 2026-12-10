@@ -274,7 +274,6 @@ def _add_toc_entry(doc, anchor, pali, trans, pali_font, trans_font, level=0):
     if level == 1:
         p.paragraph_format.left_indent = Cm(1.0)
     r1 = p.add_run(pali)
-    r1.bold = True
     r1.font.size = Pt(12 if level == 0 else 10.5)
     r1.font.color.rgb = ACCENT
     _apply_run_font(r1, pali_font)
