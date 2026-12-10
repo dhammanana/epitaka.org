@@ -19,6 +19,7 @@ import { applyTheme, onLanguageSelect, loadSettings, applySettings, saveSettings
          populateSettingsForm, readSettingsForm, buildScriptOptions,
          setThemePreference } from './settings.js';
 import { applyPaliScript } from './pali-text.js';
+import { refreshDictionaryLookup } from './dictionary.js';
 
 // ── Config injected from index.html via Flask ──────────────────
 const { baseUrl, lang } = window.INDEX_CONFIG;
@@ -173,6 +174,7 @@ function _bindSettingsModal() {
     setThemePreference(s.theme);
     applySettings(s);
     applyPaliScript(s.paliScript);
+    refreshDictionaryLookup();
     settingsModal.classList.remove('show');
   });
 

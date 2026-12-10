@@ -19,7 +19,7 @@ import {
   populateSettingsForm, readSettingsForm, setThemePreference, applyTheme,
   buildScriptOptions, getScriptForLang, onLanguageSelect,
 } from './settings.js';
-import { attachPaliClickListeners } from './dictionary.js';
+import { attachPaliClickListeners, refreshDictionaryLookup } from './dictionary.js';
 import { initAuthUI, showLoginDialog, showProfileDialog } from './auth/auth-ui.js';
 import { initLibraryUI }            from './row_actions/library-ui.js';
 import { initAppBanner }            from './app-banner.js';
@@ -204,6 +204,7 @@ settingsForm.addEventListener('submit', e => {
   saveSettings(s); setThemePreference(s.theme); applySettings(s); applyPaliScript(s.paliScript);
   attachPaliClickListeners(document.getElementById('main-content'));
   _moveBookLinksToEndOfPara();
+  refreshDictionaryLookup();
   settingsModal.classList.remove('show');
 });
 

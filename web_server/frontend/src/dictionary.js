@@ -1,9 +1,11 @@
 import { TextProcessor, Script } from './pali-script.js';
-import { loadSettings } from './settings.js';
+import { loadSettings, fetchDictionarySources } from './settings.js';
+import { applyPaliScript, currentPaliScript } from './pali-text.js';
 import { installPaliInput } from './libs/pali_typing.js';
 import './css/dictionary.css';
 
 const { bookId, baseUrl, bookref } = window.BOOK_CONFIG;
+const pageLang = window.BOOK_CONFIG?.lang || window.INDEX_CONFIG?.lang || '';
 
 // ── DOM refs — resolved lazily after sidebar builds the DOM ──────
 let dictWordInput, dictSuggestions, dictResults;
@@ -136,13 +138,43 @@ async function lookupDictionary(word) {
   if (!word || !dictResults) return;
   dictResults.innerHTML = '<div class="dict-loading">Looking up…</div>';
 
+  const params = new URLSearchParams({ word });
+  const sources = await selectedDictionarySources();
+  if (sources !== null) params.set('sources', sources.join(','));
+  if (pageLang) params.set('lang', pageLang);
+
   try {
-    const res  = await fetch(`${baseUrl}/api/dictionary?word=${encodeURIComponent(word)}`);
+    const res  = await fetch(`${baseUrl}/api/dictionary?${params.toString()}`);
     const data = await res.json();
     renderDictResults(data);
   } catch {
     dictResults.innerHTML = '<div class="dict-error">Lookup failed.</div>';
   }
+}
+
+/** Order + enabled sources from Settings, or null to use server defaults. */
+async function selectedDictionarySources() {
+  const s = loadSettings();
+  const order = Array.isArray(s.dictionaryOrder) ? s.dictionaryOrder : [];
+  const enabled = s.dictionaryEnabled || {};
+  if (!order.length) return null;
+
+  const sources = await fetchDictionarySources();
+  if (!sources.length) return order.filter(id => enabled[id] !== false);
+
+  const known = new Set(sources.map(src => src.id));
+  const merged = order.filter(id => known.has(id));
+  for (const src of sources) {
+    if (!merged.includes(src.id)) merged.push(src.id);
+  }
+  return merged.filter(id => enabled[id] !== false);
+}
+
+/** Re-run the current lookup after dictionary settings are saved. */
+export function refreshDictionaryLookup() {
+  if (!dictWordInput) return;
+  const word = dictWordInput.value.trim();
+  if (word) lookupDictionary(toRoman(word));
 }
 
 // ── Autocomplete suggestions ──────────────────────────────────────
@@ -216,33 +248,38 @@ function renderDictResults(data) {
   }
 
   let html = '';
-  let lastBook = null;
+  let currentSource = null;
 
   for (const entry of data) {
+    const sourceId = entry.source_id || entry.book_name || '';
+    const sourceName = entry.source_name || entry.book_name || 'Dictionary';
+
+    if (sourceId !== currentSource) {
+      if (currentSource !== null) html += '</details>';
+      html += `<details class="dict-book-group" open>
+        <summary class="dict-book-name">${escHtml(sourceName)}</summary>`;
+      currentSource = sourceId;
+    }
+
     if (entry.type === 'deconstruction') {
-      html += `<div class="dict-book-group">
-        <div class="dict-book-name">${entry.book_name}</div>
-        ${buildDeconstructionHtml(entry)}
-      </div>`;
+      html += buildDeconstructionHtml(entry);
       continue;
     }
 
-    if (entry.book_name !== lastBook) {
-      if (lastBook) html += '</div>';
-      html += `<div class="dict-book-group">
-        <div class="dict-book-name">${entry.book_name}</div>`;
-      lastBook = entry.book_name;
+    if (entry.type === 'usages') {
+      html += buildUsagesHtml(entry.usages || []);
+      continue;
     }
 
     html += `<div class="dict-entry">
       <div class="dict-entry-word">${entry.word}</div>
       <div class="dict-entry-def">${entry.definition}</div>
-      ${buildUsagesHtml(entry.usages || [])}
     </div>`;
   }
 
-  if (lastBook) html += '</div>';
+  if (currentSource !== null) html += '</details>';
   dictResults.innerHTML = html;
+  applyPaliScript(currentPaliScript(), dictResults);
 
   // Bind click handlers for component word chips
   dictResults.querySelectorAll('.decon-part').forEach(el => {
@@ -287,8 +324,8 @@ function buildUsagesHtml(usages) {
     const trans    = u.translation;
 
     return `<div class="dict-usage">
-      <div class="dict-usage-pali">${paliHtml}</div>
-      ${trans ? `<div class="dict-usage-trans">${escHtml(trans)}</div>` : ''}
+      <div class="dict-usage-pali pali-text">${paliHtml}</div>
+      ${trans ? `<div class="dict-usage-trans">${trans}</div>` : ''}
       <div class="dict-usage-footer">
         <span class="dict-usage-book">${escHtml(u.book_name)}</span>
         <a class="dict-usage-open" href="${escHtml(u.reader_url)}" target="_blank" rel="noopener">↗</a>
@@ -297,18 +334,22 @@ function buildUsagesHtml(usages) {
   }).join('');
 
   return `<div class="dict-usages">
-    <div class="dict-usages-label">In the texts</div>
     ${cards}
   </div>`;
 }
 
 function highlightInflected(sentence, surface) {
-  if (!surface || !sentence) return escHtml(sentence);
-  const idx = sentence.toLowerCase().indexOf(surface.toLowerCase());
-  if (idx === -1) return escHtml(sentence);
-  return escHtml(sentence.slice(0, idx))
-    + `<mark>${escHtml(sentence.slice(idx, idx + surface.length))}</mark>`
-    + escHtml(sentence.slice(idx + surface.length));
+  if (!surface || !sentence) return sentence;
+  const target = surface.toLowerCase();
+
+  return String(sentence).replace(/(<[^>]+>)|([^<]+)/g, (match, tag, text) => {
+    if (tag) return tag;
+    const idx = text.toLowerCase().indexOf(target);
+    if (idx === -1) return text;
+    return text.slice(0, idx)
+      + `<mark>${text.slice(idx, idx + surface.length)}</mark>`
+      + text.slice(idx + surface.length);
+  });
 }
 
 function escHtml(str) {

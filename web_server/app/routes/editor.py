@@ -934,7 +934,9 @@ def api_lookup(editor):
 
     results = []
     try:
-        for entry in search_auto(word)[:5]:
+        for entry in search_auto(word):
+            if entry.get('type') == 'usages':
+                continue
             results.append({
                 'word': entry.get('word') or word,
                 'book_name': entry.get('book_name') or '',
@@ -943,6 +945,8 @@ def api_lookup(editor):
                 'components': entry.get('components') or [],
                 'definition': _strip_html(entry.get('definition') or '').strip(),
             })
+            if len(results) >= 5:
+                break
     except Exception:
         results = []
     return jsonify({'word': word, 'results': results})

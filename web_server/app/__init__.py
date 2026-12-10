@@ -155,7 +155,7 @@ def create_app(config_name='default'):
         'main.bold_suggest', 'main.bold_definition',
         'api.api_book_section', 'api.api_book_sections', 'api.api_heading_translations',
         'api.book_links', 'api.book_link_section', 'api.get_related_para',
-        'dictionary.api_dictionary', 'api.fts_search',
+        'dictionary.api_dictionary', 'dictionary.api_dictionaries', 'api.fts_search',
     }
 
     @app.after_request

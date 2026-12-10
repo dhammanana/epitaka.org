@@ -73,6 +73,8 @@ export function defaultSettings() {
     pageSystem:       'vri',       // 'none' | 'vri' | 'pts' | 'myanmar' | 'thai'
     theme:            'system',    // 'light' | 'dark' | 'system'
     scriptManuallySet: false,      // true = user explicitly chose a script in Settings
+    dictionaryOrder:  [],          // source ids in display order (empty = server order)
+    dictionaryEnabled: {},         // source id -> boolean (missing = server default)
   };
 }
 
@@ -365,6 +367,202 @@ function _getValue(id) {
   return el ? el.value : '';
 }
 
+// ── Dictionary source settings ────────────────────────
+// The list itself comes from /api/dictionaries; the user's order and
+// visibility are stored with the rest of the reader settings.
+let _dictSettingsState = null;
+let _dictSourcesPromise = null;
+
+function _apiBaseUrl() {
+  return window.BOOK_CONFIG?.baseUrl ?? window.INDEX_CONFIG?.baseUrl ?? '';
+}
+
+export function fetchDictionarySources() {
+  if (_dictSourcesPromise) return _dictSourcesPromise;
+  _dictSourcesPromise = fetch(`${_apiBaseUrl()}/api/dictionaries`)
+    .then(res => (res.ok ? res.json() : []))
+    .then(data => (Array.isArray(data) ? data : []))
+    .catch(() => []);
+  return _dictSourcesPromise;
+}
+
+function _escHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function _mergeDictionaryPrefs(sources, settings) {
+  const savedOrder = Array.isArray(settings?.dictionaryOrder)
+    ? settings.dictionaryOrder : [];
+  const savedEnabled = settings?.dictionaryEnabled
+    && typeof settings.dictionaryEnabled === 'object'
+    ? settings.dictionaryEnabled : {};
+
+  const byId = new Map(sources.map(src => [src.id, src]));
+  const ordered = [];
+
+  // Keep the user's saved order first, then append any new dictionaries.
+  for (const id of savedOrder) {
+    const src = byId.get(id);
+    if (src) {
+      ordered.push(src);
+      byId.delete(id);
+    }
+  }
+  for (const src of byId.values()) ordered.push(src);
+
+  const enabled = {};
+  for (const src of ordered) {
+    enabled[src.id] = Object.prototype.hasOwnProperty.call(savedEnabled, src.id)
+      ? !!savedEnabled[src.id]
+      : src.enabled !== false;
+  }
+
+  return { order: ordered.map(src => src.id), enabled, sources: ordered };
+}
+
+function _dictSettingsItemHtml(source, enabled) {
+  const id = _escHtml(source.id);
+  const name = _escHtml(source.name);
+  return `<li class="dict-settings-item" data-id="${id}" draggable="true">
+    <span class="dict-settings-grip" aria-hidden="true" title="Drag to reorder">⋮⋮</span>
+    <label class="dict-settings-label">
+      <input type="checkbox" class="dict-settings-check" data-id="${id}"
+             ${enabled ? 'checked' : ''}>
+      <span class="dict-settings-name">${name}</span>
+    </label>
+    <span class="dict-settings-move">
+      <button type="button" class="dict-move-btn" data-dir="up"
+              aria-label="Move ${name} up" title="Move up">↑</button>
+      <button type="button" class="dict-move-btn" data-dir="down"
+              aria-label="Move ${name} down" title="Move down">↓</button>
+    </span>
+  </li>`;
+}
+
+function _updateMoveButtonStates(list) {
+  const items = [...list.querySelectorAll('.dict-settings-item')];
+  items.forEach((item, index) => {
+    const up = item.querySelector('[data-dir="up"]');
+    const down = item.querySelector('[data-dir="down"]');
+    if (up) up.disabled = index === 0;
+    if (down) down.disabled = index === items.length - 1;
+  });
+}
+
+function _syncDictionaryState(list = document.getElementById('dictionary-settings-list')) {
+  if (!list || !_dictSettingsState) return;
+  const items = [...list.querySelectorAll('.dict-settings-item')];
+  if (!items.length) return;  // keep saved prefs if the list could not render
+  const enabled = {};
+  for (const item of items) {
+    const checkbox = item.querySelector('.dict-settings-check');
+    enabled[item.dataset.id] = checkbox ? checkbox.checked : true;
+  }
+  _dictSettingsState = {
+    order: items.map(item => item.dataset.id),
+    enabled,
+  };
+}
+
+function _bindDictionarySettings(list) {
+  if (list.dataset.bound === 'true') return;
+  list.dataset.bound = 'true';
+
+  list.addEventListener('change', event => {
+    const checkbox = event.target.closest('.dict-settings-check');
+    if (!checkbox || !_dictSettingsState) return;
+    _dictSettingsState.enabled[checkbox.dataset.id] = checkbox.checked;
+  });
+
+  list.addEventListener('click', event => {
+    const button = event.target.closest('.dict-move-btn');
+    if (!button) return;
+    const item = button.closest('.dict-settings-item');
+    if (!item) return;
+
+    if (button.dataset.dir === 'up' && item.previousElementSibling) {
+      list.insertBefore(item, item.previousElementSibling);
+    } else if (button.dataset.dir === 'down' && item.nextElementSibling) {
+      list.insertBefore(item.nextElementSibling, item);
+    } else {
+      return;
+    }
+    _syncDictionaryState(list);
+    _updateMoveButtonStates(list);
+  });
+
+  list.addEventListener('dragstart', event => {
+    const item = event.target.closest('.dict-settings-item');
+    if (!item) return;
+    item.classList.add('dragging');
+    event.dataTransfer.effectAllowed = 'move';
+    try { event.dataTransfer.setData('text/plain', item.dataset.id); } catch {}
+  });
+
+  list.addEventListener('dragend', event => {
+    const item = event.target.closest('.dict-settings-item');
+    item?.classList.remove('dragging');
+    _syncDictionaryState(list);
+    _updateMoveButtonStates(list);
+  });
+
+  list.addEventListener('dragover', event => {
+    const dragging = list.querySelector('.dict-settings-item.dragging');
+    if (!dragging) return;
+    event.preventDefault();
+    const target = event.target.closest('.dict-settings-item');
+    if (!target || target === dragging) return;
+    const rect = target.getBoundingClientRect();
+    const insertAfter = event.clientY > rect.top + rect.height / 2;
+    list.insertBefore(dragging, insertAfter ? target.nextElementSibling : target);
+  });
+
+  list.addEventListener('drop', event => event.preventDefault());
+}
+
+async function renderDictionarySettingsList(settings) {
+  const list = document.getElementById('dictionary-settings-list');
+  if (!list) return;
+
+  const sources = await fetchDictionarySources();
+  if (!sources.length) {
+    list.innerHTML = '<li class="dict-settings-empty">No dictionaries available.</li>';
+    return;
+  }
+
+  const merged = _mergeDictionaryPrefs(sources, settings);
+  _dictSettingsState = { order: merged.order, enabled: merged.enabled };
+
+  const byId = new Map(merged.sources.map(src => [src.id, src]));
+  list.innerHTML = merged.order
+    .map(id => _dictSettingsItemHtml(byId.get(id), merged.enabled[id]))
+    .join('');
+
+  _updateMoveButtonStates(list);
+  _bindDictionarySettings(list);
+}
+
+function _readDictionaryPrefs() {
+  if (_dictSettingsState) {
+    _syncDictionaryState();
+    return {
+      dictionaryOrder: [..._dictSettingsState.order],
+      dictionaryEnabled: { ..._dictSettingsState.enabled },
+    };
+  }
+
+  // The async list has not rendered yet — keep whatever is already saved.
+  const current = loadSettings();
+  return {
+    dictionaryOrder: current.dictionaryOrder || [],
+    dictionaryEnabled: current.dictionaryEnabled || {},
+  };
+}
+
 // ── Populate settings form ────────────────────────────
 export function populateSettingsForm(s) {
   _setChecked('cb-pali',        s.pali);
@@ -390,6 +588,15 @@ export function populateSettingsForm(s) {
   _setChecked('cb-load-attha', s.load_attha ?? true);
   _setValue('page-system-select', s.pageSystem || 'vri');
   _setValue('theme-select', getThemePreference());
+
+  // Dictionary list is rendered asynchronously; seed the state with what is
+  // saved so an immediate Save cannot discard the user's existing choices.
+  _dictSettingsState = {
+    order: Array.isArray(s.dictionaryOrder) ? [...s.dictionaryOrder] : [],
+    enabled: s.dictionaryEnabled && typeof s.dictionaryEnabled === 'object'
+      ? { ...s.dictionaryEnabled } : {},
+  };
+  renderDictionarySettingsList(s);
 }
 
 // ── Read settings from form ───────────────────────────
@@ -408,6 +615,7 @@ export function readSettingsForm() {
     load_attha:     _getChecked('cb-load-attha', true),
     pageSystem:     _getValue('page-system-select') || 'vri',
     theme:          _getValue('theme-select') || 'system',
+    ..._readDictionaryPrefs(),
   };
 }
 
