@@ -39,8 +39,10 @@ Code (`app/`):
 
 Config (`deploy/`):
 
-- `epitaka.service` — systemd unit: 2 workers × 4 threads, bind to
-  127.0.0.1, keep-alive 2 s, timeout 30 s.
+- `epitaka.service` — systemd unit for the current 1 vCPU / 1 GiB VPS:
+  1 worker × 3 threads, bind to 127.0.0.1, keep-alive 2 s, timeout 30 s,
+  `MemoryHigh=620M` and `MemoryMax=650M`. Keep one worker on this host;
+  another process can push it into swap or OOM.
 - `nginx_epitaka.conf` — nginx: serves `/static/` from disk, gzip, 7-day
   asset expiry, proxy timeouts, per-IP rate limits on `/api/*`.
 
@@ -56,8 +58,9 @@ Config (`deploy/`):
    sudo systemctl restart epitaka
    journalctl -u epitaka -f          # watch logs
    ```
-   RAM note: if the box has < 1.5 GB free, edit the unit to
-   `--workers 1 --threads 8` (fewer processes, more threads).
+   The app uses bounded in-process page/section caches and 8 MiB SQLite
+   page caches to keep resident memory under control. Monitor memory before
+   changing worker or thread counts; more threads do not add CPU capacity.
 
 3. **nginx (aaPanel)**: see the header of `deploy/nginx_epitaka.conf`.
    At minimum: point the reverse proxy at `http://127.0.0.1:8080`,

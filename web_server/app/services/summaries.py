@@ -62,8 +62,8 @@ def get_summary_conn():
     conn.row_factory = sqlite3.Row
     try:
         conn.execute('PRAGMA busy_timeout = 10000')
-        conn.execute('PRAGMA cache_size = -16384')   # 16 MB per thread
-        conn.execute('PRAGMA mmap_size = 67108864')  # 64 MB mmap
+        conn.execute('PRAGMA cache_size = -8192')    # 8 MB per thread
+        conn.execute('PRAGMA mmap_size = 33554432')  # 32 MB mmap
     except Exception:
         pass
     _summary_local.conn = conn

@@ -1,19 +1,6 @@
-# Tuned systemd unit for E-Pitaka gunicorn.
-# Replace /etc/systemd/system/epitaka.service with this, then:
-#   sudo systemctl daemon-reload && sudo systemctl restart epitaka
-#
-# Changes vs the old unit:
-#   * --workers 1 --threads 2  →  --workers 2 --threads 4
-#     With 1 vCPU / ~2 GB RAM this is the sweet spot: 2 processes (so a
-#     hung request in one never blocks the other) × 4 threads for I/O-bound
-#     SQLite work. If RAM is tight (< 1.5 GB free), use --workers 1
-#     --threads 8 instead.
-#   * --bind 127.0.0.1:8080  — only reachable via nginx on the same host.
-#     If nginx is NOT on this host, revert to 0.0.0.0:8080.
-#   * --keep-alive 2  — nginx owns client keep-alive; short keep-alive
-#     prevents idle browser/crawler connections from hogging threads.
-#   * --timeout 30  — the search fallback can no longer run unbounded
-#     full-table LIKE scans (see app/routes/fts_search.py), so 30 s is safe.
+# E-Piṭaka Gunicorn unit for the current 1 vCPU / 1 GiB VPS.
+# Keep one process: the app's resident set is already close to 600 MiB, so
+# another worker can push the whole host into swap or the OOM killer.
 #
 # Optional: pin the asset cache-buster at boot so no request ever pays the
 # frontend/dist scan:
@@ -36,8 +23,10 @@ Environment="PATH=/home/deploy/apps/epitaka/web_server/venv/bin"
 EnvironmentFile=-/home/deploy/apps/epitaka/web_server/.env
 
 ExecStart=/home/deploy/apps/epitaka/web_server/venv/bin/gunicorn \
-    --workers 2 \
-    --threads 4 \
+    --workers 1 \
+    --threads 3 \
+    --max-requests 500 \
+    --max-requests-jitter 100 \
     --bind 127.0.0.1:8080 \
     --timeout 30 \
     --graceful-timeout 30 \
@@ -48,6 +37,11 @@ ExecStart=/home/deploy/apps/epitaka/web_server/venv/bin/gunicorn \
 
 Restart=on-failure
 RestartSec=5
+
+# Leave headroom for the other services on this 1 GiB host. The app caches
+# and SQLite page caches are bounded in code to stay below this threshold.
+MemoryHigh=620M
+MemoryMax=650M
 
 TimeoutStartSec=30
 TimeoutStopSec=30

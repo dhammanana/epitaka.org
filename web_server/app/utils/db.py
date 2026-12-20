@@ -16,8 +16,11 @@ def _configure(conn, *, writable=False):
     """Apply performance pragmas for a read-heavy workload."""
     try:
         conn.execute('PRAGMA busy_timeout = 10000')
-        conn.execute('PRAGMA cache_size = -32768')          # 32 MB page cache per conn
-        conn.execute('PRAGMA mmap_size = 134217728')        # 128 MB mmap
+        # Keep the per-connection cache small. A Gunicorn worker can open
+        # several SQLite databases concurrently, so 32 MB per connection
+        # grows quickly on the 1 GiB production VPS.
+        conn.execute('PRAGMA cache_size = -8192')            # 8 MB page cache per conn
+        conn.execute('PRAGMA mmap_size = 67108864')          # 64 MB mmap
         if writable:
             conn.execute('PRAGMA journal_mode = WAL')
             conn.execute('PRAGMA synchronous = NORMAL')
