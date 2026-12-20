@@ -73,18 +73,18 @@ bp = Blueprint("main", __name__)
 # re-hit the same URLs constantly. Bounded LRU so memory stays flat on the
 # small VPS; strings are cached (not Response objects) so each request gets
 # a fresh response to finalize.
-_BOOK_PAGE_CACHE = TTLCache(max_size=32, ttl=300)
+_BOOK_PAGE_CACHE = TTLCache(max_size=8, ttl=300)
 # Study-guide and outline pages are English-only content served at /en/…;
 # cached like the book page (crawlers re-hit the same URLs constantly).
-_STUDY_PAGE_CACHE = TTLCache(max_size=32, ttl=300)
-_OUTLINE_PAGE_CACHE = TTLCache(max_size=16, ttl=300)
+_STUDY_PAGE_CACHE = TTLCache(max_size=8, ttl=300)
+_OUTLINE_PAGE_CACHE = TTLCache(max_size=4, ttl=300)
 # Full-canon index and the ebook download page (crawl targets).
-_CANON_PAGE_CACHE = TTLCache(max_size=8, ttl=300)
+_CANON_PAGE_CACHE = TTLCache(max_size=4, ttl=300)
 _DOWNLOAD_PAGE_CACHE = TTLCache(max_size=4, ttl=3600)
 # The home page: crawlers hammer `/` and `/<lang>/` constantly, and the
 # rendered output is identical for every visitor — cache it like the
 # book page (keyed on asset version so deploys bust the cache).
-_INDEX_PAGE_CACHE = TTLCache(max_size=8, ttl=300)
+_INDEX_PAGE_CACHE = TTLCache(max_size=4, ttl=300)
 
 
 def get_lang_info(lang_code):

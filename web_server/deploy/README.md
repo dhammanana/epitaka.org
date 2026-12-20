@@ -58,9 +58,10 @@ Config (`deploy/`):
    sudo systemctl restart epitaka
    journalctl -u epitaka -f          # watch logs
    ```
-   The app uses bounded in-process page/section caches and 8 MiB SQLite
-   page caches to keep resident memory under control. Monitor memory before
-   changing worker or thread counts; more threads do not add CPU capacity.
+   The app uses bounded in-process page/section caches and 2 MiB SQLite
+   page caches (4 MiB for summaries) to keep resident memory under control.
+   Monitor memory before changing worker or thread counts; more threads do
+   not add CPU capacity.
 
 3. **nginx (aaPanel)**: see the header of `deploy/nginx_epitaka.conf`.
    At minimum: point the reverse proxy at `http://127.0.0.1:8080`,

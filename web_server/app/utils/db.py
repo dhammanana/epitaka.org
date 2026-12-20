@@ -19,8 +19,8 @@ def _configure(conn, *, writable=False):
         # Keep the per-connection cache small. A Gunicorn worker can open
         # several SQLite databases concurrently, so 32 MB per connection
         # grows quickly on the 1 GiB production VPS.
-        conn.execute('PRAGMA cache_size = -8192')            # 8 MB page cache per conn
-        conn.execute('PRAGMA mmap_size = 67108864')          # 64 MB mmap
+        conn.execute('PRAGMA cache_size = -2048')            # 2 MB page cache per conn
+        conn.execute('PRAGMA mmap_size = 33554432')          # 32 MB mmap
         if writable:
             conn.execute('PRAGMA journal_mode = WAL')
             conn.execute('PRAGMA synchronous = NORMAL')
