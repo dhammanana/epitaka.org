@@ -121,6 +121,12 @@ def create_app(config_name='default'):
         wdb = g.pop('webdata_db', None)
         if wdb is not None:
             wdb.close()
+        # Section descriptions use a separate read-only connection stored on
+        # Flask's request context. Close it here just like the other
+        # request-scoped SQLite connections to avoid leaking file descriptors.
+        description_db = g.pop('description_db', None)
+        if description_db is not None:
+            description_db.close()
         # Clean up translation DB connections (stored as g.trans_db_{lang})
         for key in list(g.__dict__.keys()):
             if key.startswith('trans_db_'):
