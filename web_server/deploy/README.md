@@ -98,11 +98,18 @@ inventing one.
 1. **Security → Bots → Bot Fight Mode: ON** (free). Blocks most known
    scraper/AI-crawler traffic at the edge before it reaches your VPS.
 2. **SSL/TLS → Always Use HTTPS: ON**.
-3. **Caching** (book pages are now `Cache-Control: public, max-age=300`):
-   - Page Rule (free tier allows 3): `epitaka.org/*book/*` →
-     *Cache Level: Cache Everything*, *Edge Cache TTL: 5 minutes*.
-   - `epitaka.org/static/*` → *Cache Everything*, *Edge Cache TTL:
-     7 days* (assets already send `immutable`).
+3. **Caching**: the origin sends `s-maxage=3600` for public HTML, but
+   Cloudflare's default cache does not cache HTML. Add a Cache Rule for
+   public `GET` requests on `epitaka.org` and `www.epitaka.org`, excluding
+   `/api/*`, `/editor*`, and `/auth*`. Set **Cache eligibility: Eligible for
+   cache** and **Edge TTL: Use cache-control header if present, bypass if
+   not**. This lets the origin's one-hour shared TTL apply while avoiding
+   caching private/API responses. Assets are already cached by their file
+   extensions and send `immutable` for 7 days.
+
+   Verify by requesting the same public URL twice with `curl -sSI`:
+   `CF-Cache-Status` should change from `MISS` to `HIT`. `DYNAMIC` means
+   the HTML still reaches Gunicorn on every request.
 4. **Security → WAF / Rate limiting**: add a rule limiting `/api/*`
    to ~120 requests/min/IP (burst 40). Cloudflare rate limiting on the
    free tier gives one rule — spend it on `/api/`.
