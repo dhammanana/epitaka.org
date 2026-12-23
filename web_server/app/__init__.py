@@ -10,6 +10,7 @@ from .routes.dictionary import bp as dict_bp
 from .routes.auth   import bp as auth_bp,   init_auth_db
 from .routes.readers import bp as reader_bp, init_reader_db
 from .routes.editor import bp as editor_bp, init_editor_db, bootstrap_super_admin
+from .routes.mcp import bp as mcp_bp
 from .services.initialize_db import init_all_search_tables
 from .utils.assets import get_asset_version, APP_VERSION
 from .utils.slugs import section_slug
@@ -83,6 +84,7 @@ def create_app(config_name='default'):
     app.register_blueprint(auth_bp)
     app.register_blueprint(reader_bp)
     app.register_blueprint(editor_bp)
+    app.register_blueprint(mcp_bp)
 
     # Template filter
     @app.template_filter('is_numbered')

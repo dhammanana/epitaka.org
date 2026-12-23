@@ -1499,6 +1499,9 @@ def llms_txt() -> str:
         f'- [Study guides]({base}/en/): section-by-section summaries with sutta '
         'citations; a book\'s outline is at /en/book/<book>/outline and each guide '
         'at /en/study/<book>/<slug>',
+        f'- [MCP server]({base}/mcp): connect ChatGPT, Gemini, Claude and other AI '
+        f'assistants to Tipiṭaka search, dictionary and commentary tools '
+        f'(Streamable HTTP endpoint: {base}/mcp)',
         '',
         '## Optional',
         f'- [About the translation]({absolute("/about")}): how the AI-assisted '

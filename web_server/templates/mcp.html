@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MCP Server — Connect E-Piṭaka to ChatGPT, Gemini &amp; Claude</title>
+  <meta name="description" content="Connect E-Piṭaka's Tipiṭaka, dictionary and commentary tools to ChatGPT, Gemini, Claude and other AI assistants through the Model Context Protocol (MCP).">
+  <link rel="canonical" href="{{ page_url }}">
+
+  <meta property="og:title"       content="E-Piṭaka MCP Server">
+  <meta property="og:description" content="Give ChatGPT, Gemini, Claude and other AI assistants direct access to the Chaṭṭha Saṅgāyana Tipiṭaka, Pāli dictionary and commentaries.">
+  <meta property="og:type"        content="website">
+  <meta property="og:site_name"   content="E-Piṭaka">
+  <meta property="og:url"         content="{{ page_url }}">
+  <meta property="og:image"       content="{{ site_url }}/static/og-image.png">
+  <meta name="twitter:card"        content="summary_large_image">
+  <meta name="twitter:title"       content="E-Piṭaka MCP Server">
+  <meta name="twitter:description" content="Give ChatGPT, Gemini, Claude and other AI assistants direct access to the Tipiṭaka.">
+
+  <link rel="alternate" hreflang="x-default" href="{{ page_url }}">
+  <link rel="alternate" hreflang="en" href="{{ page_url }}">
+
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <link rel="icon" type="image/png" sizes="512x512" href="/static/icon.png">
+  <link rel="apple-touch-icon" href="/static/icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,400;0,600;1,400&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --bg: #faf7f2; --surface: #ffffff; --border: #e8e0d5;
+      --accent: #8b5e3c; --accent-light: #f5ede4;
+      --text: #2d2420; --muted: #8a7a6e;
+      --font-serif: 'Crimson Pro', Georgia, serif;
+      --font-sans: 'DM Sans', system-ui, sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: var(--font-sans); background: var(--bg); color: var(--text); line-height: 1.6; }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .topbar {
+      position: sticky; top: 0; z-index: 20;
+      display: flex; align-items: center; gap: 0.75rem;
+      padding: 0.6rem 1rem;
+      background: var(--surface); border-bottom: 1px solid var(--border);
+    }
+    .topbar .book-title { flex: 1; font-family: var(--font-serif); font-weight: 600; color: var(--accent); }
+    .breadcrumb {
+      font-size: 0.78rem; color: var(--muted);
+      padding: 0.5rem 1rem; border-bottom: 1px solid var(--border);
+      max-width: 900px; margin: 0 auto;
+    }
+    .breadcrumb span[aria-hidden] { margin: 0 0.3rem; opacity: 0.5; }
+    main { max-width: 900px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+
+    .page-header { margin-bottom: 2rem; padding-bottom: 1.5rem; border-bottom: 1px solid var(--border); }
+    .page-header h1 { font-family: var(--font-serif); font-size: clamp(1.6rem, 4vw, 2.2rem); font-weight: 600; margin-bottom: 0.6rem; }
+    .page-header p { color: var(--muted); font-size: 0.95rem; max-width: 720px; }
+
+    .endpoint-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+      padding: 1.1rem 1.2rem; margin-bottom: 2rem;
+    }
+    .endpoint-card .label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 0.35rem; }
+    .endpoint-row { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+    code.endpoint {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.95rem; background: var(--accent-light);
+      padding: 0.35rem 0.6rem; border-radius: 6px; word-break: break-all;
+    }
+    .badge { display: inline-block; font-size: 0.74rem; padding: 0.15rem 0.5rem; border-radius: 999px; background: var(--accent-light); color: var(--accent); font-weight: 600; }
+
+    h2 { font-family: var(--font-serif); font-size: 1.35rem; font-weight: 600; margin: 2rem 0 0.7rem; }
+    h3 { font-size: 1rem; font-weight: 600; margin: 1.2rem 0 0.35rem; }
+    p { margin-bottom: 0.7rem; }
+    ol, ul { padding-left: 1.3rem; margin-bottom: 0.8rem; }
+    li { margin-bottom: 0.3rem; }
+
+    .client {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+      padding: 1rem 1.15rem; margin-bottom: 0.9rem;
+    }
+    .client h3 { margin-top: 0; }
+    .client .note { font-size: 0.85rem; color: var(--muted); }
+
+    pre {
+      position: relative; background: #2d2420; color: #f7efe6;
+      border-radius: 8px; padding: 0.85rem 0.95rem; overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.82rem; line-height: 1.5; margin: 0.5rem 0 0.7rem;
+    }
+    pre .copy {
+      position: absolute; top: 0.45rem; right: 0.45rem;
+      background: rgba(255,255,255,0.12); color: #f7efe6;
+      border: 0; border-radius: 5px; font-size: 0.72rem;
+      padding: 0.2rem 0.5rem; cursor: pointer; font-family: var(--font-sans);
+    }
+    pre .copy:hover { background: rgba(255,255,255,0.22); }
+
+    .tool-grid { display: grid; grid-template-columns: 1fr; gap: 0.7rem; }
+    @media (min-width: 720px) { .tool-grid { grid-template-columns: 1fr 1fr; } }
+    .tool {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+      padding: 0.8rem 0.95rem;
+    }
+    .tool .name { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85rem; font-weight: 600; color: var(--accent); }
+    .tool .desc { font-size: 0.84rem; color: var(--text); margin-top: 0.25rem; }
+    .tool .args { font-size: 0.75rem; color: var(--muted); margin-top: 0.4rem; }
+
+    .tip {
+      margin-top: 1.5rem; padding: 0.9rem 1.1rem;
+      background: var(--accent-light); border-radius: 8px; font-size: 0.88rem;
+    }
+    .footer-links { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid var(--border); font-size: 0.85rem; color: var(--muted); }
+    .footer-links a { margin-right: 1rem; }
+  </style>
+
+  {% include '_analytics.html' %}
+</head>
+
+<body>
+<a href="#main-content" class="skip-link" style="position:absolute;left:-9999px">Skip to content</a>
+
+<header class="topbar" role="banner">
+  <a href="{{ home_url }}" aria-label="Home">⌂ Home</a>
+  <span class="book-title">E-Piṭaka — MCP Server</span>
+</header>
+
+<nav class="breadcrumb" aria-label="Breadcrumb">
+  <a href="{{ home_url }}">Home</a>
+  <span aria-hidden="true">›</span>
+  <span>MCP Server</span>
+</nav>
+
+<main id="main-content">
+  <div class="page-header">
+    <h1>Connect E-Piṭaka to your AI assistant</h1>
+    <p>
+      E-Piṭaka runs a free, public <strong>Model Context Protocol (MCP)</strong>
+      server. Add it to ChatGPT, Gemini, Claude, Cursor, VS Code or any MCP
+      client and ask deep questions about the Tipiṭaka. Your assistant can
+      search the Pāli Canon and its English translations, read whole passages,
+      look up Pāli words in the dictionary, and open the commentaries
+      (Aṭṭhakathā) and sub-commentaries (Ṭīkā) — with links back to
+      epitaka.org for every source.
+    </p>
+  </div>
+
+  <section class="endpoint-card" aria-label="Server endpoint">
+    <div class="label">Streamable HTTP endpoint — no API key needed</div>
+    <div class="endpoint-row">
+      <code class="endpoint" id="mcp-endpoint">{{ endpoint }}</code>
+      <span class="badge">read-only</span>
+      <span class="badge">12 tools</span>
+    </div>
+  </section>
+
+  <h2>Set up in your AI app</h2>
+
+  <section class="client">
+    <h3>ChatGPT (web / desktop / mobile)</h3>
+    <p class="note">ChatGPT can connect to remote MCP servers on paid plans. Workspace admins may need to allow custom connectors.</p>
+    <ol>
+      <li>Open <strong>Settings → Connectors</strong> (or <strong>Apps → Advanced settings</strong>).</li>
+      <li>Turn on <strong>Developer mode</strong>.</li>
+      <li>Choose <strong>Create custom connector</strong> (or <strong>Add connector</strong>).</li>
+      <li>Set the URL to <code>{{ endpoint }}</code> and leave authentication as <strong>None</strong>.</li>
+      <li>Start a new chat and ask, for example: “Using the epitaka tools, explain dependent origination with sutta citations.”</li>
+    </ol>
+    <pre><button class="copy" type="button" data-copy="{{ endpoint }}">Copy URL</button>URL: {{ endpoint }}
+Authentication: None
+Transport: Streamable HTTP</pre>
+  </section>
+
+  <section class="client">
+    <h3>Gemini CLI</h3>
+    <pre><button class="copy" type="button" data-copy="gemini mcp add --transport http --scope user epitaka {{ endpoint }}">Copy</button>gemini mcp add --transport http --scope user epitaka {{ endpoint }}</pre>
+    <p class="note">Or add it to <code>~/.gemini/settings.json</code>, then run <code>/mcp reload</code>:</p>
+    <pre><button class="copy" type="button" data-copy='{
+  "mcpServers": {
+    "epitaka": {
+      "httpUrl": "{{ endpoint }}"
+    }
+  }
+}'>Copy</button>{
+  "mcpServers": {
+    "epitaka": {
+      "httpUrl": "{{ endpoint }}"
+    }
+  }
+}</pre>
+  </section>
+
+  <section class="client">
+    <h3>Claude (web, desktop, mobile)</h3>
+    <ol>
+      <li>Open <strong>Settings → Connectors</strong>.</li>
+      <li>Choose <strong>Add custom connector</strong>.</li>
+      <li>Set the URL to <code>{{ endpoint }}</code> and leave authentication as <strong>None</strong>.</li>
+      <li>Enable the connector in a chat, then ask your Tipiṭaka question.</li>
+    </ol>
+    <h3>Claude Code</h3>
+    <pre><button class="copy" type="button" data-copy="claude mcp add --transport http epitaka {{ endpoint }}">Copy</button>claude mcp add --transport http epitaka {{ endpoint }}</pre>
+  </section>
+
+  <section class="client">
+    <h3>Cursor</h3>
+    <p class="note">Add to <code>.cursor/mcp.json</code> (project) or <code>~/.cursor/mcp.json</code> (global), then restart Cursor.</p>
+    <pre><button class="copy" type="button" data-copy='{
+  "mcpServers": {
+    "epitaka": {
+      "url": "{{ endpoint }}"
+    }
+  }
+}'>Copy</button>{
+  "mcpServers": {
+    "epitaka": {
+      "url": "{{ endpoint }}"
+    }
+  }
+}</pre>
+  </section>
+
+  <section class="client">
+    <h3>VS Code</h3>
+    <p class="note">Add to <code>.vscode/mcp.json</code>, then reload the window.</p>
+    <pre><button class="copy" type="button" data-copy='{
+  "servers": {
+    "epitaka": {
+      "type": "http",
+      "url": "{{ endpoint }}"
+    }
+  }
+}'>Copy</button>{
+  "servers": {
+    "epitaka": {
+      "type": "http",
+      "url": "{{ endpoint }}"
+    }
+  }
+}</pre>
+  </section>
+
+  <section class="client">
+    <h3>Other MCP clients (Cline, Cherry Studio, LibreChat, Antigravity, …)</h3>
+    <p>
+      Use <strong>Streamable HTTP</strong> with the URL <code>{{ endpoint }}</code>
+      and no authentication header. For Antigravity, add
+      <code>{"mcpServers":{"epitaka":{"serverUrl":"{{ endpoint }}"}}}</code>
+      to <code>~/.gemini/config/mcp_config.json</code>.
+    </p>
+  </section>
+
+  <div class="tip">
+    <strong>Tips for deep questions:</strong> ask your assistant to use the
+    tools together — <code>search_sections</code> to find the right suttas,
+    <code>get_dictionary</code> for Pāli terms, <code>get_paragraph_content</code>
+    to read the full passage, and <code>get_commentaries</code> for the
+    Aṭṭhakathā and Ṭīkā explanation. Every result includes a link back to
+    epitaka.org.
+  </div>
+
+  <h2>Available tools</h2>
+  <div class="tool-grid">
+    {% for tool in tools %}
+    <article class="tool">
+      <div class="name">{{ tool.name }}</div>
+      <div class="desc">{{ tool.description }}</div>
+      <div class="args">
+        Parameters:
+        {% for key, prop in tool.inputSchema.properties.items() %}
+          <code>{{ key }}</code>{% if not loop.last %}, {% endif %}
+        {% endfor %}
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+
+  <div class="footer-links">
+    <a href="{{ home_url }}">Home</a>
+    <a href="{{ base_url }}/en/canon">Full canon index</a>
+    <a href="{{ base_url }}/about">About</a>
+    <a href="{{ base_url }}/privacy">Privacy policy</a>
+    <a href="{{ endpoint }}" rel="nofollow">MCP endpoint</a>
+  </div>
+</main>
+
+<script>
+  document.querySelectorAll('pre .copy').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var text = btn.getAttribute('data-copy') || '';
+      if (!text) return;
+      navigator.clipboard.writeText(text).then(function () {
+        var old = btn.textContent;
+        btn.textContent = 'Copied';
+        setTimeout(function () { btn.textContent = old; }, 1200);
+      });
+    });
+  });
+</script>
+</body>
+</html>
