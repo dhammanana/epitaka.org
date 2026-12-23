@@ -46,6 +46,9 @@ MAX_SPAN = 100
 MAX_OCCURRENCES = 15
 MAX_SECTION_CHARS = 1200
 MAX_TOOL_CHARS = 120000  # enforced by the route before sending
+MAX_BATCH_QUERIES = 8
+MAX_BATCH_TERMS = 10
+MAX_BATCH_RANGES = 20
 
 # ── Small caches ──────────────────────────────────────────────────────────
 _HEADINGS_CACHE = TTLCache(max_size=12, ttl=900)
@@ -53,6 +56,7 @@ _MAX_PARA_CACHE = TTLCache(max_size=512, ttl=3600)
 _SECTIONS_SEARCH_CACHE = TTLCache(max_size=64, ttl=120)
 _GET_SECTION_CACHE = TTLCache(max_size=256, ttl=300)
 _DICT_CACHE = TTLCache(max_size=256, ttl=300)
+_SEARCH_CACHE = TTLCache(max_size=128, ttl=300)
 
 
 class ToolError(Exception):
@@ -839,6 +843,14 @@ def _search_tipitaka_impl(
     raw_terms, norm_terms = _split_query_tokens(query)
     if not norm_terms:
         raise ToolError("Empty query")
+    cache_key = (
+        query.strip().lower(),
+        limit,
+        frozenset(book_ids) if book_ids else None,
+    )
+    cached = _SEARCH_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
     hierarchy = load_hierarchy()
     fetch_limit = max(limit * 2, limit)
     with get_webdata_db() as wconn:
@@ -884,7 +896,9 @@ def _search_tipitaka_impl(
     )[:limit]
     for r in ordered:
         r["search_method"] = method
-    return _enrich_search_results(ordered, hierarchy)
+    results = _enrich_search_results(ordered, hierarchy)
+    _SEARCH_CACHE.set(cache_key, results)
+    return results
 
 
 def tool_search_tipitaka(args: dict):
@@ -900,7 +914,7 @@ def tool_search_tipitaka_batch(args: dict):
         str(q).strip()
         for q in (args.get("queries") or [])
         if str(q).strip()
-    ]
+    ][:MAX_BATCH_QUERIES]
     if not queries:
         raise ToolError("No queries provided")
     limit = _parse_limit(args.get("limit", args.get("top_k")))
@@ -1032,7 +1046,7 @@ def tool_search_by_category(args: dict):
         str(q).strip()
         for q in (args.get("queries") or [])
         if str(q).strip()
-    ]
+    ][:MAX_BATCH_QUERIES]
     if not queries:
         raise ToolError("No queries provided")
     hierarchy = load_hierarchy()
@@ -1097,11 +1111,13 @@ def tool_search_sections(args: dict):
             params: list = []
             for term in raw_terms:
                 pat = f"%{like_escape(term)}%"
+                # No lower(): LIKE is already ASCII case-insensitive, and
+                # wrapping the columns in lower() makes the scan ~6x slower.
                 clauses.append(
-                    "(lower(COALESCE(title,'')) LIKE ? ESCAPE '\\' OR "
-                    "lower(COALESCE(heading_title,'')) LIKE ? ESCAPE '\\' OR "
-                    "lower(COALESCE(sutta_title,'')) LIKE ? ESCAPE '\\' OR "
-                    "lower(COALESCE(vagga_title,'')) LIKE ? ESCAPE '\\')"
+                    "(COALESCE(title,'') LIKE ? ESCAPE '\\' OR "
+                    "COALESCE(heading_title,'') LIKE ? ESCAPE '\\' OR "
+                    "COALESCE(sutta_title,'') LIKE ? ESCAPE '\\' OR "
+                    "COALESCE(vagga_title,'') LIKE ? ESCAPE '\\')"
                 )
                 params.extend([pat, pat, pat, pat])
             where = " AND ".join(clauses)
@@ -1124,9 +1140,9 @@ def tool_search_sections(args: dict):
             for term in raw_terms:
                 pat = f"%{like_escape(term)}%"
                 clauses.append(
-                    "(lower(COALESCE(heading_title,'')) LIKE ? ESCAPE '\\' OR "
-                    "lower(COALESCE(description,'')) LIKE ? ESCAPE '\\' OR "
-                    "lower(COALESCE(summary,'')) LIKE ? ESCAPE '\\')"
+                    "(COALESCE(heading_title,'') LIKE ? ESCAPE '\\' OR "
+                    "COALESCE(description,'') LIKE ? ESCAPE '\\' OR "
+                    "COALESCE(summary,'') LIKE ? ESCAPE '\\')"
                 )
                 params.extend([pat, pat, pat])
             where = " AND ".join(clauses)
@@ -1140,13 +1156,12 @@ def tool_search_sections(args: dict):
     except Exception:
         pass
 
-    # 3. Pāli heading titles (diacritic-insensitive).
+    # 3. Pāli heading titles. Plain LIKE first (fast, no Python callback).
     with get_db() as conn:
-        _ensure_norm(conn)
         clauses = []
         params = []
-        for term in norm_terms:
-            clauses.append("norm_pali(title) LIKE ? ESCAPE '\\'")
+        for term in raw_terms:
+            clauses.append("title LIKE ? ESCAPE '\\'")
             params.append(f"%{like_escape(term)}%")
         where = " AND ".join(clauses)
         try:
@@ -1160,6 +1175,37 @@ def tool_search_sections(args: dict):
                 add(r["book_id"], r["para_id"])
         except Exception:
             pass
+
+        # 4. Diacritic-insensitive fallback for Pāli titles typed without
+        # diacritics (e.g. "paticcasamuppada"). Only run it when the cheaper
+        # sources did not fill the page, and do ONE pass over headings (the
+        # Python callback holds the GIL, so one pass is much cheaper than
+        # one pass per term).
+        if len(candidates) < fetch and norm_terms:
+            joined = "\x1f".join(norm_terms)
+            try:
+                conn.create_function(
+                    "norm_match_all",
+                    2,
+                    lambda text, terms: 1
+                    if all(
+                        t in normalize_pali(text or "").lower()
+                        for t in terms.split("\x1f")
+                        if t
+                    )
+                    else 0,
+                )
+                rows = conn.execute(
+                    "SELECT book_id, para_id FROM headings "
+                    "WHERE title IS NOT NULL AND title != '' "
+                    "AND norm_match_all(title, ?) = 1 "
+                    "ORDER BY para_id ASC LIMIT ?",
+                    [joined, fetch],
+                ).fetchall()
+                for r in rows:
+                    add(r["book_id"], r["para_id"])
+            except Exception:
+                pass
 
     hierarchy = load_hierarchy()
     results = _build_section_rows(candidates[: max(limit, fetch)], hierarchy)
@@ -1423,38 +1469,71 @@ def _dictionary_core(term: str) -> dict:
                 hierarchy = load_hierarchy()
                 tdb = get_translation_db("en")
 
+            # Batch-fetch translations and line context in two queries
+            # instead of 2 queries per occurrence (was 30 queries per term).
+            keys = [
+                (r["book_id"], int(r["para_id"]), int(r["line_id"]))
+                for r in rows
+            ]
+            trans_map: dict[tuple[str, int, int], str] = {}
+            if tdb is not None and keys:
+                try:
+                    occ_conds = " OR ".join(
+                        ["(book_id = ? AND para_id = ? AND line_id = ?)"]
+                        * len(keys)
+                    )
+                    occ_params = [v for k in keys for v in k]
+                    trs = tdb.execute(
+                        "SELECT book_id, para_id, line_id, translation "
+                        f"FROM sentences WHERE {occ_conds}",
+                        occ_params,
+                    ).fetchall()
+                    for tr in trs:
+                        trans_map[(
+                            tr["book_id"], int(tr["para_id"]), int(tr["line_id"])
+                        )] = _clean_text(tr["translation"])
+                except Exception:
+                    pass
+            ctx_map: dict[tuple[str, int, int], dict[int, str]] = {}
+            if keys:
+                try:
+                    ctx_conds = " OR ".join(
+                        ["(book_id = ? AND para_id = ? "
+                          "AND line_id BETWEEN ? AND ?)"] * len(keys)
+                    )
+                    ctx_params: list = []
+                    for bid, pid, lid in keys:
+                        ctx_params.extend([bid, pid, lid - 1, lid + 1])
+                    with get_db() as conn:
+                        ctx_rows = conn.execute(
+                            "SELECT book_id, para_id, line_id, pali "
+                            f"FROM sentences WHERE {ctx_conds} "
+                            "ORDER BY book_id, para_id, line_id",
+                            ctx_params,
+                        ).fetchall()
+                        for cr in ctx_rows:
+                            text = _clean_text(cr["pali"])
+                            if text:
+                                ctx_map.setdefault(
+                                    (cr["book_id"], int(cr["para_id"]),
+                                     int(cr["line_id"])),
+                                    {},
+                                )[int(cr["line_id"])] = text
+                except Exception:
+                    ctx_map = {}
+
             occurrences: list[dict] = []
             for r in rows:
                 bid = r["book_id"]
                 pid = int(r["para_id"])
                 lid = int(r["line_id"])
-                translation = ""
-                if tdb is not None:
-                    try:
-                        tr = tdb.execute(
-                            "SELECT translation FROM sentences WHERE book_id = ? "
-                            "AND para_id = ? AND line_id = ?",
-                            (bid, pid, lid),
-                        ).fetchone()
-                        if tr is not None:
-                            translation = _clean_text(tr["translation"])
-                    except Exception:
-                        pass
+                translation = trans_map.get((bid, pid, lid), "")
                 context: list[str] = []
-                try:
-                    with get_db() as conn:
-                        ctx_rows = conn.execute(
-                            "SELECT pali FROM sentences WHERE book_id = ? "
-                            "AND para_id = ? AND line_id BETWEEN ? AND ? "
-                            "ORDER BY line_id ASC",
-                            (bid, pid, lid - 1, lid + 1),
-                        ).fetchall()
-                        context = [
-                            _clean_text(cr["pali"])
-                            for cr in ctx_rows
-                            if _clean_text(cr["pali"])
-                        ]
-                except Exception:
+                for offset in (-1, 0, 1):
+                    line = ctx_map.get((bid, pid, lid + offset), {}).get(lid + offset)
+                    if line:
+                        context.append(line)
+                if not context:
                     context = [_clean_text(r["pali"])]
 
                 occurrences.append({
@@ -1494,7 +1573,7 @@ def tool_get_dictionary_batch(args: dict):
         str(t).strip()
         for t in (args.get("terms") or [])
         if str(t).strip()
-    ]
+    ][:MAX_BATCH_TERMS]
     if not terms:
         raise ToolError("No terms provided")
     entries: list[dict] = []
@@ -1721,6 +1800,7 @@ def tool_get_paragraph_content_batch(args: dict):
     ranges = args.get("ranges") or []
     if not isinstance(ranges, list) or not ranges:
         raise ToolError("No ranges provided")
+    ranges = ranges[:MAX_BATCH_RANGES]
     contents = []
     for rng in ranges:
         if not isinstance(rng, dict):
