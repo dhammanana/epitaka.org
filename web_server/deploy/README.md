@@ -48,6 +48,17 @@ Config (`deploy/`):
 
 ## Deploy steps
 
+0. **Pāli script sidecar** (once per corpus rebuild; Node 22.5+/25):
+   ```bash
+   cd web_server
+   node scripts/build_script_cache.mjs            # data/epitaka_scripts.db
+   # extra scripts: --scripts si,my,th,lo,km,ta,hi,be,gm,te,ka,mm
+   ```
+   The file is generated (gitignored) and served read-only at runtime.
+   If it is absent, the site falls back to Roman Pāli + client conversion.
+   Roll back server rendering without deleting the file with
+   `PALI_SCRIPT_RENDER=0` in the service environment.
+
 1. **Code**: copy `app/`, `templates/`, `frontend/dist/` to the server
    (your existing deploy method), then restart.
 

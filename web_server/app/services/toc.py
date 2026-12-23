@@ -13,6 +13,7 @@ from ..utils.text import markdown_to_html
 from ..utils.db import get_db, get_translation_db
 from ..utils.cache import TTLCache
 from ..utils.slugs import section_slug
+from .pali_scripts import get_book_headings, get_section_pali
 
 # TOC + section content are static per (book, lang) and are fetched by the
 # book page, the section API, AND the mobile app — bots + readers hit the
@@ -22,7 +23,7 @@ _SECTION_CACHE = TTLCache(max_size=64, ttl=300)
 _TOC_CACHE = TTLCache(max_size=64, ttl=300)
 
 
-def get_book_toc(book_id, conn):
+def get_book_toc(book_id, conn, script=None):
     """Fetch table of contents (headings) for a book.
 
     Each TOC item now includes a `has_content` flag indicating whether the
@@ -30,10 +31,12 @@ def get_book_toc(book_id, conn):
     Headings without content (e.g. parent headings that only contain
     sub-headings) will not generate clickable links.
 
-    The content check is batched into a single query instead of one query
-    per heading.
+    `title` stays the original Roman heading (URLs/slugs are built from it);
+    `display_title` holds the pre-converted title for the page script.
     """
-    cached = _TOC_CACHE.get(book_id)
+    script = script or 'ro'
+    cache_key = (book_id, script)
+    cached = _TOC_CACHE.get(cache_key)
     if cached is not None:
         return cached
     cursor = conn.cursor()
@@ -92,10 +95,18 @@ def get_book_toc(book_id, conn):
             'para_id':     h['para_id'],
             'level':       h['level'],
             'title':       h['title'],
+            'display_title': h['title'],
             'has_content': has_content,
         })
 
-    _TOC_CACHE.set(book_id, toc_items)
+    converted = get_book_headings(book_id, script)
+    if converted:
+        for item in toc_items:
+            title = converted.get(item['para_id'])
+            if title:
+                item['display_title'] = title
+
+    _TOC_CACHE.set(cache_key, toc_items)
     return toc_items
 
 
@@ -136,7 +147,7 @@ def build_slug_map(conn, book_para_pairs):
     return slug_map
 
 
-def get_section_sentences(book_id, para_id, conn, lang_code=None):
+def get_section_sentences(book_id, para_id, conn, lang_code=None, script=None):
     """
     Fetch Pāli sentences for a TOC section: from para_id up to (but not including)
     the next heading's para_id.
@@ -156,7 +167,8 @@ def get_section_sentences(book_id, para_id, conn, lang_code=None):
     it is only set on the sentence where a page break falls (most sentences are
     empty) and is meant to be shown inline so readers can cite/excerpt by page.
     """
-    cache_key = (book_id, para_id, lang_code or '')
+    script = script or 'ro'
+    cache_key = (book_id, para_id, lang_code or '', script)
     cached = _SECTION_CACHE.get(cache_key)
     if cached is not None:
         return cached
@@ -196,6 +208,9 @@ def get_section_sentences(book_id, para_id, conn, lang_code=None):
             for tr in trans_cursor.fetchall():
                 translation_map[(tr['para_id'], tr['line_id'])] = tr['translation']
 
+    # Server-rendered script text (None = keep Roman from epitaka.db).
+    pali_map = get_section_pali(book_id, para_id, script)
+
     # Check if the first sentence is the heading itself (same para_id)
     heading_translation = None
     result = []
@@ -209,10 +224,14 @@ def get_section_sentences(book_id, para_id, conn, lang_code=None):
             heading_translation = markdown_to_html(translation) if translation else None
             continue
 
+        pali_text = r['pali']
+        if pali_map is not None and (pid, lid) in pali_map:
+            pali_text = pali_map[(pid, lid)]
+
         result.append({
             'para_id':     pid,
             'line_id':     lid,
-            'pali':        markdown_to_html(r['pali']) if r['pali'] else '',
+            'pali':        markdown_to_html(pali_text) if pali_text else '',
             'translation': markdown_to_html(translation) if translation else '',
             'vripage':     r['vripage'] or '',
             'ptspage':     r['ptspage'] or '',

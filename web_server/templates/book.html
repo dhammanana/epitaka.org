@@ -63,7 +63,7 @@
   {% include '_analytics.html' %}
 </head>
 
-<body>
+<body script="{{ script }}" data-server-script="{{ script }}">
 
 <a href="#main-content" class="skip-link">Skip to content</a>
 
@@ -71,7 +71,7 @@
 <header id="topbar" role="banner">
   <button id="toc-toggle-btn" class="topbar-btn icon-btn" aria-label="Open menu" title="Menu (library, search, contents)">☰</button>
   <a href="{{ base_url }}/{{ lang }}/" class="topbar-btn icon-btn" aria-label="Home" title="Home page">⌂</a>
-  <span class="book-title pali-text" title="{{ book_title }}">{{ display_name or book_title }}</span>
+  <span class="book-title pali-text" lang="pi" data-pali-script="{{ script }}" title="{{ book_title }}">{{ display_name or book_title }}</span>
   <div class="topbar-right">
 
     {# ── Language selector ── #}
@@ -244,9 +244,9 @@
       {% for p in section_path %}{% if not loop.first %}<span class="seo-path-sep" aria-hidden="true">›</span>{% endif %}<span class="seo-path-item">{{ p.title }}</span>{% if p.translation %} <span class="pali-seo-name">({{ p.translation }})</span>{% endif %}{% endfor %}
     {% else %}
       {% if lang != 'en' and display_name %}
-        {{ display_name }}{% if book_title and book_title|lower != display_name|lower %} <span class="pali-seo-name">{{ book_title }}</span>{% endif %}
+        {{ display_name }}{% if book_title and book_title|lower != display_name|lower %} <span class="pali-seo-name" lang="pi" data-pali-script="{{ script }}">{{ book_title }}</span>{% endif %}
       {% else %}
-        {{ english_name or book_title }}{% if english_name and english_name|lower != book_title|lower %} <span class="pali-seo-name">{{ book_title }}</span>{% endif %}
+        {{ english_name or book_title }}{% if english_name and english_name|lower != book_title|lower %} <span class="pali-seo-name" lang="pi" data-pali-script="{{ script }}">{{ book_title }}</span>{% endif %}
       {% endif %}
     {% endif %}
   </h1>
@@ -273,9 +273,10 @@
     <meta itemprop="name" content="{{ english_name or book_title }}">
     <meta itemprop="inLanguage" content="pi">
     {% for item in toc %}
+    {% set heading_display = item.display_title or item.title %}
     <section class="section-block" id="para-{{ item.para_id }}"
              data-para-id="{{ item.para_id }}" data-book-id="{{ book_id }}"
-             aria-label="{{ item.title }}">
+             aria-label="{{ heading_display }}">
 
       {# ── Section heading ── #}
       {% set slug = (item.title | section_slug(item.para_id)) if item.title else '' %}
@@ -299,7 +300,7 @@
         {# ── Heading has real content — clickable link ── #}
         <a href="{{ section_url }}" class="section-heading-link" data-level="{{ item.level }}">
           <{{ htag }} class="section-heading-label">
-            <span class="section-heading-text pali-text">{{ item.title }}</span>
+            <span class="section-heading-text pali-text" lang="pi" data-pali-script="{{ script }}">{{ heading_display }}</span>
             {% if is_active and heading_translation %}
             <span class="section-heading-translation">{{ heading_translation | safe }}</span>
             {% endif %}
@@ -310,7 +311,7 @@
         {# ── Empty heading (no real content, e.g. parent-only) — not expandable but still a real heading for outline structure ── #}
         <div class="section-heading-link section-heading-empty" data-level="{{ item.level }}">
           <{{ htag }} class="section-heading-label">
-            <span class="section-heading-text pali-text">{{ item.title }}</span>
+            <span class="section-heading-text pali-text" lang="pi" data-pali-script="{{ script }}">{{ heading_display }}</span>
             {% if heading_translation %}
             <span class="section-heading-translation">{{ heading_translation | safe }}</span>
             {% endif %}
@@ -359,7 +360,7 @@
               <li class="section-outline-item">
                 <a class="section-outline-link" href="#para-{{ o.para_id }}">
                   <span class="section-outline-num">{{ loop.index }}</span>
-                  <span class="section-outline-text pali-text">{{ o.title or ('Section ' ~ o.para_id) }}</span>
+                  <span class="section-outline-text pali-text" lang="pi" data-pali-script="{{ script }}">{{ o.title or ('Section ' ~ o.para_id) }}</span>
                 </a>
                 {% if o.study_url %}
                 <a class="section-outline-study" href="{{ o.study_url }}" target="_blank" rel="noopener noreferrer"
@@ -387,7 +388,7 @@
                 {% endif %}
             {% endif %}
           <div class="sentence-row" id="p-{{ sentence.para_id }}-l-{{ sentence.line_id }}">
-            <div class="pali-text">{{ sentence.pali | safe }}</div>
+            <div class="pali-text" lang="pi" data-pali-script="{{ script }}">{{ sentence.pali | safe }}</div>
             {% if sentence.vripage %}<span class="page-num-badge" data-page-system="vri" title="VRI {{ sentence.vripage }}">VRI {{ sentence.vripage }}</span>{% endif %}
             {% if sentence.ptspage %}<span class="page-num-badge" data-page-system="pts" title="PTS {{ sentence.ptspage }}">PTS {{ sentence.ptspage }}</span>{% endif %}
             {% if sentence.mypage %}<span class="page-num-badge" data-page-system="myanmar" title="Myanmar {{ sentence.mypage }}">Myanmar {{ sentence.mypage }}</span>{% endif %}

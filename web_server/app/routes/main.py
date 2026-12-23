@@ -38,6 +38,7 @@ from ..services.links import load_section_book_links
 from ..services import summaries as summaries_svc
 from ..services import book_names as book_names_svc
 from ..services import descriptions as descriptions_svc
+from ..services import pali_scripts as pali_scripts_svc
 from ..config import Config
 
 import os
@@ -175,7 +176,8 @@ def index(lang):
     # Serve the cached render for identical URLs — crawlers re-hit `/` and
     # `/<lang>/` constantly. Keyed on asset version too, so a deploy can
     # never serve pages pointing at old bundles beyond the TTL.
-    cache_key = (lang, get_asset_version())
+    script = pali_scripts_svc.render_script(lang)
+    cache_key = (lang, script, get_asset_version())
     cached_html = _INDEX_PAGE_CACHE.get(cache_key)
     if cached_html is not None:
         return make_response(cached_html)
@@ -191,6 +193,7 @@ def index(lang):
         home_url=seo.absolute(f"/{lang}/"),
         menu=organize_hierarchy(hierarchy),
         lang=lang,
+        script=script,
         lang_info=lang_info,
         available_langs=available,
         seo_home=seo.home_l10n(lang, len(available)),
@@ -877,7 +880,8 @@ def canon(lang):
     if lang not in translations:
         return redirect(Config.BASE_URL + "/" + Config.DEFAULT_LANG + "/")
 
-    cache_key = ("canon", lang, get_asset_version())
+    script = pali_scripts_svc.render_script(lang)
+    cache_key = ("canon", lang, script, get_asset_version())
     cached = _CANON_PAGE_CACHE.get(cache_key)
     if cached is not None:
         return make_response(cached)
@@ -885,6 +889,7 @@ def canon(lang):
     hierarchy = load_hierarchy()
     menu = organize_hierarchy(hierarchy)
     names = book_names_svc.localized_book_names(lang)
+    pali_names = pali_scripts_svc.get_book_names(script)
     lang_info = translations[lang]
 
     page_url = seo.absolute(f"/{lang}/canon")
@@ -894,8 +899,10 @@ def canon(lang):
         "canon.html",
         menu=menu,
         names=names,
+        pali_names=pali_names,
         total_books=len(hierarchy),
         lang=lang,
+        script=script,
         lang_info=lang_info,
         available_langs=[translations[c] for c in sorted(translations.keys())],
         seo_title=seo.canon_seo_title(lang_info["native_name"], lang),
@@ -1061,11 +1068,12 @@ def book(lang, book_id, section_path=None):
         return redirect(Config.BASE_URL + "/" + Config.DEFAULT_LANG + "/")
 
     book_id = book_id.replace("_chunks", "")
+    script = pali_scripts_svc.render_script(lang)
 
     # Serve the cached render for identical URLs (crawlers hammer the same
     # deep section links). Keyed on asset version too, so a deploy can never
     # serve pages pointing at old bundles beyond the TTL.
-    cache_key = (lang, book_id, section_path, get_asset_version())
+    cache_key = (lang, book_id, section_path, script, get_asset_version())
     cached_html = _BOOK_PAGE_CACHE.get(cache_key)
     if cached_html is not None:
         return make_response(cached_html)
@@ -1079,7 +1087,10 @@ def book(lang, book_id, section_path=None):
         row = cursor.fetchone()
         book_exists = row is not None
         book_title = row["book_name"] if row else "Unknown Book"
-        toc = get_book_toc(book_id, conn)
+        if script != "ro":
+            # Pāli book title in the page script (falls back to Roman).
+            book_title = pali_scripts_svc.get_book_name(book_id, script) or book_title
+        toc = get_book_toc(book_id, conn, script=script)
 
         # ── Parse section_path for SEO-friendly deep-linking ────────────
         # The number after the last '-' is the para_id that identifies the
@@ -1106,7 +1117,7 @@ def book(lang, book_id, section_path=None):
         section_description = None
         if active_para_id:
             section_data = get_section_sentences(
-                book_id, active_para_id, conn, lang_code=lang
+                book_id, active_para_id, conn, lang_code=lang, script=script
             )
             section_content = section_data["sentences"]
             heading_translation = section_data["heading_translation"]
@@ -1308,6 +1319,8 @@ def book(lang, book_id, section_path=None):
                 item = last_by_level[lvl]
                 if item["level"] == 1:
                     continue  # covered by the English book name below
+                # Slugs/canonical URLs always come from the Roman title; only
+                # the displayed label uses the page-script title.
                 slug = (
                     section_slug(item["title"], item["para_id"])
                     if item["title"]
@@ -1315,7 +1328,7 @@ def book(lang, book_id, section_path=None):
                 )
                 path_items.append(
                     {
-                        "title": item["title"],
+                        "title": item.get("display_title") or item["title"],
                         "translation": None,
                         "url": seo.absolute(f"/{lang}/book/{book_id}/{slug}")
                         if (item["has_content"] and slug)
@@ -1437,13 +1450,14 @@ def book(lang, book_id, section_path=None):
     # Inline outline of the open section (numbered items, each with its
     # study-guide link when one exists). Anchored to the para-group ids the
     # template renders, so the browser jumps to the item natively.
+    converted_headings = pali_scripts_svc.get_book_headings(book_id, script) or {}
     section_outline = []
     for r in section_outline_rows:
         sm = summary_map.get(r["para_id"])
         section_outline.append(
             {
                 "para_id": r["para_id"],
-                "title": r["title"] or "",
+                "title": converted_headings.get(r["para_id"]) or (r["title"] or ""),
                 "study_url": seo.absolute(f"/{Config.DEFAULT_LANG}" + sm["url_path"])
                 if sm
                 else None,
@@ -1467,6 +1481,7 @@ def book(lang, book_id, section_path=None):
         toc=toc,
         base_url=Config.BASE_URL,
         lang=lang,
+        script=script,
         lang_info=lang_info,
         available_langs=[translations[code] for code in sorted(translations.keys())],
         canonical_url=canonical_url,

@@ -78,6 +78,45 @@ LANGUAGES: dict[str, dict[str, str]] = {
 }
 
 
+# Translation language code -> Pāli script code used for the page.
+# Mirrors LANG_SCRIPT_MAP in frontend/src/settings.js (the client derives
+# the same default when the user has not picked a script manually).
+LANG_SCRIPT_MAP: dict[str, str] = {
+    "si": "si",
+    "hi": "hi",
+    "mr": "hi",
+    "ne": "hi",
+    "np": "hi",
+    "bn": "be",
+    "be": "be",
+    "gu": "gj",
+    "pa": "gm",
+    "gm": "gm",
+    "te": "te",
+    "kn": "ka",
+    "ka": "ka",
+    "ml": "mm",
+    "mm": "mm",
+    "ta": "ta",
+    "my": "my",
+    "th": "th",
+    "lo": "lo",
+    "km": "km",
+    "ru": "cy",
+    "uk": "cy",
+    "cy": "cy",
+    "tb": "tb",
+    "bo": "tb",
+    "as": "as",
+    "ko": "ko",
+}
+
+
+def script_for_lang(lang: str) -> str:
+    """Pāli script code for a translation language (default 'ro')."""
+    return LANG_SCRIPT_MAP.get((lang or "").strip().lower(), "ro")
+
+
 def get_language_info(code: str) -> dict[str, str]:
     """Display info for one language code; falls back to CODE.upper()."""
     info = LANGUAGES.get((code or "").strip().lower())

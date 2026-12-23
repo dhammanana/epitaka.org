@@ -727,12 +727,19 @@ function bindToc() {
     const heading = block.querySelector('.section-heading-link, .section-heading-empty');
     if (!heading || !paraId) return;
     const level = heading.dataset.level || 1;
-    const title = heading.querySelector('.section-heading-text')?.textContent?.trim();
+    const headingText = heading.querySelector('.section-heading-text');
+    const title = headingText?.textContent?.trim();
     if (!title) return;
 
     const li = document.createElement('li');
     li.innerHTML = `<div class="toc-item" role="button" tabindex="0" data-para-id="${paraId}" data-level="${level}"><span class="toc-item-text pali-text"></span></div>`;
-    li.querySelector('.toc-item-text').textContent = title;
+    const tocText = li.querySelector('.toc-item-text');
+    tocText.textContent = title;
+    // The heading may already be server-rendered in the page script — keep
+    // that source script so the observer skips it when the scripts match.
+    if (headingText?.dataset.paliScript) {
+      tocText.dataset.paliScript = headingText.dataset.paliScript;
+    }
     list.appendChild(li);
   });
 

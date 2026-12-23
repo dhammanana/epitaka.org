@@ -1,7 +1,7 @@
 # Server-side Pāli script rendering — implementation plan
 
-Status: **planning + performance pre-work**
-Last updated: 2026-11-10
+Status: **implemented**
+Last updated: 2026-12-23
 
 This document is written so the work can be paused and resumed across sessions.
 Keep the checkboxes and the progress log up to date.
@@ -251,28 +251,32 @@ Additional levers:
 - [x] See section 3; complete and benchmark it before adding the sidecar.
 
 ### Phase 2 — build the compressed sidecar
-- [ ] `web_server/scripts/build_script_cache.mjs`
+- [x] `web_server/scripts/build_script_cache.mjs`
   - read `epitaka.db` with `node:sqlite`,
   - group sentences by heading section,
   - convert with `TextProcessor`,
   - write zlib-compressed blobs to `data/epitaka_scripts.db`,
   - print input/output sizes and per-script totals.
-- [ ] Add a deploy hook / make target and document it.
-- [ ] Add `epitaka_scripts.db` to deploy artifacts and `.gitignore` (generated).
+- [x] Add a deploy hook / make target and document it.
+- [x] Add `epitaka_scripts.db` to deploy artifacts and `.gitignore` (generated).
 
 ### Phase 3 — server rendering
-- [ ] `script_for_lang()` in `app/languages.py`.
-- [ ] Sidecar connection helper in `app/utils/db.py` (read-only, thread-local).
-- [ ] Script-aware `get_section_sentences()` and `get_book_toc()`.
-- [ ] `book()` + template `data-pali-script`.
-- [ ] Optional `script` parameter for section/book-link APIs.
-- [ ] Env flag `PALI_SCRIPT_RENDER=1` for rollback.
+- [x] `script_for_lang()` in `app/languages.py`.
+- [x] Sidecar connection helper in `app/services/pali_scripts.py` (read-only,
+  thread-local; `Config.SCRIPTS_DB`).
+- [x] Script-aware `get_section_sentences()` and `get_book_toc()`.
+- [x] `book()` + template `data-pali-script` + `lang="pi"`.
+- [x] Optional `script` parameter for section APIs.
+- [x] Env flag `PALI_SCRIPT_RENDER=0` for rollback (default on when the
+  sidecar has data for the language's script).
 
 ### Phase 4 — client cleanup
-- [ ] Skip conversion of server-rendered nodes (already supported by the
+- [x] Skip conversion of server-rendered nodes (already supported by the
   `data-pali-script` check).
-- [ ] Verify manual switching per script.
-- [ ] Remove any redundant conversion work on first paint.
+- [x] Manual switching converts from the stored source script (server or
+  Roman) via `convertFromMixed`.
+- [x] Templates set `body[script]` so the font and first paint match the
+  server-rendered script.
 
 ### Phase 5 — caching + monitoring
 - [ ] CDN/nginx HTML cache rules and purge-on-deploy.
@@ -326,6 +330,20 @@ ls -lh data/epitaka_scripts.db
 ---
 
 ## 9. Progress log
+
+### 2026-12-23
+- Implemented server-side script rendering:
+  - `scripts/build_script_cache.mjs` builds `data/epitaka_scripts.db`
+    (sections + all headings + book names per script; zlib blobs).
+  - `app/services/pali_scripts.py` reads the sidecar off the request path
+    (decompress + in-process cache; Roman fallback if missing).
+  - `book()` / `canon()` / `index()` render target-script Pāli, pass
+    `script` to templates (`data-pali-script`, `lang="pi"`, `body[script]`).
+  - `get_book_toc(..., script)` keeps Roman `title` for slugs/URLs and adds
+    `display_title`; `get_section_sentences(..., script)` uses the section
+    blob; API accepts optional `script=`. Canonical/sitemap URLs unchanged.
+  - Client `pali-text.js` remembers each node's source script and converts
+    from it, so manual script switching works from a server-rendered page.
 
 ### 2026-11-10
 - Wrote this plan.

@@ -118,7 +118,7 @@
   {% include '_analytics.html' %}
 </head>
 
-<body>
+<body script="{{ script|default('ro') }}">
 <a href="#main-content" class="skip-link" style="position:absolute;left:-9999px">Skip to content</a>
 
 <header class="topbar" role="banner">
@@ -156,9 +156,11 @@
         {% if sub %}<h4>{{ sub }}</h4>{% endif %}
         <ul class="books">
           {% for b in books %}
+          {% set pali_disp = pali_names.get(b[0]) or b[1] %}
+          {% set disp_name = names.get(b[0]) or pali_disp %}
           <li>
-            <a href="{{ base_url }}/{{ lang }}/book/{{ b[0] }}">{{ names.get(b[0]) or b[1] }}</a>
-            {% if (names.get(b[0]) or b[1]) != b[1] %}<span class="pali">{{ b[1] }}</span>{% endif %}
+            <a href="{{ base_url }}/{{ lang }}/book/{{ b[0] }}">{{ disp_name }}</a>
+            {% if disp_name != pali_disp %}<span class="pali" lang="pi" data-pali-script="{{ script|default('ro') }}">{{ pali_disp }}</span>{% endif %}
           </li>
           {% endfor %}
         </ul>

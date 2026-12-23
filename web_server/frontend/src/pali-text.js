@@ -3,24 +3,27 @@
  * Single owner of Pāli transliteration for the whole frontend.
  *
  * Every Pāli string in the UI carries the `.pali-text` class (plus
- * `.book-link-badge` for cross-book link chips) in its original Roman
- * spelling. This module converts those nodes to the user's chosen script
- * and keeps them converted no matter when they are rendered:
+ * `.book-link-badge` for cross-book link chips). The server may already
+ * render those nodes in the page script and marks them with
+ * `data-pali-script="<script>"`; nodes added later are Roman (or localized)
+ * and get converted here:
  *
  *   - `applyPaliScript()` converts everything currently in the DOM.
  *   - A MutationObserver converts nodes added later (async library tree,
  *     search results, dialogs, suggestions, …) — no per-call-site hooks.
  *
- * The Roman original is cached per element, so switching scripts back and
- * forth never double-converts, and a `data-pali-script` marker skips nodes
- * that are already in the requested script.
+ * The original markup and its source script are cached per element, so
+ * switching scripts back and forth never double-converts, and a
+ * `data-pali-script` marker skips nodes that are already in the requested
+ * script (zero work on the initial load of a server-rendered page).
  */
 
 import { TextProcessor, Script } from './pali-script.js';
 
 export const PALI_TEXT_SELECTOR = '.pali-text, .book-link-badge';
 
-// Roman originals, remembered per element so re-conversion is always clean.
+// Original markup + source script, remembered per element so re-conversion
+// is always clean (server-rendered pages start in a non-Roman script).
 const originals = new WeakMap();
 let observing = false;
 
@@ -39,9 +42,21 @@ function convertHtmlPali(html, script) {
 export function transliterateElement(el, script = currentPaliScript()) {
   if (!(el instanceof Element)) return;
   if (el.dataset.paliScript === script) return;
-  if (!originals.has(el)) originals.set(el, el.innerHTML);
-  const roman = originals.get(el);
-  el.innerHTML = script === Script.RO ? roman : convertHtmlPali(roman, script);
+  if (!originals.has(el)) {
+    originals.set(el, {
+      html: el.innerHTML,
+      script: el.dataset.paliScript || Script.RO,
+    });
+  }
+  const orig = originals.get(el);
+  // Same target as the stored source: reuse the markup unchanged instead of
+  // running a convert-round-trip (important for Roman <-> Roman and for
+  // server-rendered native scripts on first load).
+  if (script === orig.script) {
+    el.innerHTML = orig.html;
+  } else {
+    el.innerHTML = convertHtmlPali(orig.html, script);
+  }
   el.dataset.paliScript = script;
 }
 

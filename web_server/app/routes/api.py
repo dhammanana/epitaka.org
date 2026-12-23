@@ -25,8 +25,9 @@ MAX_BATCH_SECTIONS = 100
 def api_book_section(book_id, para_id):
     book_id = book_id.replace('_chunks', '')
     lang = request.args.get('lang', '')
+    script = request.args.get('script', '').strip() or None
     with get_db() as conn:
-        section_data = get_section_sentences(book_id, para_id, conn, lang_code=lang or None)
+        section_data = get_section_sentences(book_id, para_id, conn, lang_code=lang or None, script=script)
     return jsonify({
         'para_id': para_id,
         'sentences': section_data['sentences'],
@@ -40,6 +41,7 @@ def api_book_sections(book_id):
     book_id = book_id.replace('_chunks', '')
     raw = request.args.get('para_ids', '')
     lang = request.args.get('lang', '')
+    script = request.args.get('script', '').strip() or None
     para_ids = []
     seen = set()
     for part in raw.split(','):
@@ -60,7 +62,7 @@ def api_book_sections(book_id):
     result = {}
     with get_db() as conn:
         for pid in para_ids:
-            section_data = get_section_sentences(book_id, pid, conn, lang_code=lang or None)
+            section_data = get_section_sentences(book_id, pid, conn, lang_code=lang or None, script=script)
             result[pid] = section_data
     return jsonify(result)
 

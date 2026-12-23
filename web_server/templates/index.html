@@ -63,7 +63,7 @@
   {% include '_analytics.html' %}
 </head>
 
-<body>
+<body script="{{ script|default('ro') }}">
 
   <a href="#seo-about" class="skip-link" style="position:absolute;top:-100%;left:1rem;padding:0.5rem 1rem;background:var(--accent);color:#fff;border-radius:0 0 6px 6px;font-size:0.85rem;font-weight:600;z-index:1000;text-decoration:none;transition:top 0.15s;">Skip to content</a>
 
