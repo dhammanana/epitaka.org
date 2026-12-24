@@ -170,6 +170,28 @@ class Config:
         return translations
 
     @classmethod
+    def get_variant_info(cls, lang_code, suffix):
+        """Return version metadata for a translation variant suffix (e.g.
+        ``nissaya`` for ``epitaka_my_nissaya.db``), or None if absent."""
+        info = cls.detect_translations().get(lang_code)
+        if not info:
+            return None
+        for version in info.get("versions", []):
+            if (version.get("suffix") or "") == suffix:
+                path = os.path.join(cls.DATA_DIR, version["filename"])
+                if os.path.isfile(path):
+                    return version
+        return None
+
+    @classmethod
+    def get_variant_path(cls, lang_code, suffix):
+        """Absolute path to a variant translation DB, or None."""
+        version = cls.get_variant_info(lang_code, suffix)
+        if not version:
+            return None
+        return os.path.join(cls.DATA_DIR, version["filename"])
+
+    @classmethod
     def get_available_languages(cls):
         """Return sorted list of language codes that have translation DBs."""
         return sorted(cls.detect_translations().keys())

@@ -119,18 +119,26 @@ def open_webdata_db():
 # ── FTS table management ───────────────────────────────────────────────────
 
 
-def drop_fts_tables(conn, trans_tables: Optional[List[str]] = None):
+def drop_fts_tables(
+    conn,
+    trans_tables: Optional[List[str]] = None,
+    skip_pali: bool = False,
+):
     """Drop FTS tables from webdata.db (Pāli + given translation tables).
 
     trans_tables=None drops every fts_*_trans table found; otherwise only
     the listed ones (so --langs vi doesn't wipe the other languages).
+    skip_pali=True leaves paragraphs_fts / words untouched.
     """
-    tables = [
-        "passages_fts",
-        "sentences_fts_v2",
-        "sentences_fts",
-        "paragraphs_fts",
-    ]
+    tables = []
+    if not skip_pali:
+        tables += [
+            "passages_fts",
+            "sentences_fts_v2",
+            "sentences_fts",
+            "paragraphs_fts",
+            "words",
+        ]
     if trans_tables is None:
         rows = conn.execute(
             "SELECT name FROM sqlite_master "
@@ -192,22 +200,89 @@ def create_trans_fts_table(conn, lang: str) -> str:
 # ── Main rebuild ───────────────────────────────────────────────────────────
 
 
-def rebuild_fts(langs: Optional[List[str]] = None, skip_translations: bool = False):
+def _iter_paragraphs(conn, lang: str = "pali"):
+    """Yield (book_id, para_id, [lines...]) from sentences, in key order.
+
+    Streams rows from SQLite instead of ``fetchall()`` / building a full
+    paragraph map in memory. The previous implementation loaded all 1.2M+
+    translation lines into Python and was OOM-killed on the 1 GiB VPS,
+    leaving an empty FTS table behind.
+    """
+    col = "pali" if lang == "pali" else "translation"
+    old_factory = conn.row_factory
+    conn.row_factory = None
+    try:
+        cur = conn.execute(
+            f"SELECT book_id, para_id, line_id, {col} FROM sentences "
+            "ORDER BY book_id, para_id, line_id"
+        )
+        key = None
+        lines: List[str] = []
+        for book_id, para_id, _line_id, text in cur:
+            new_key = (book_id, para_id)
+            if key is not None and new_key != key:
+                yield key[0], key[1], lines
+                lines = []
+            key = new_key
+            lines.append((text or "").strip())
+        if key is not None:
+            yield key[0], key[1], lines
+    finally:
+        conn.row_factory = old_factory
+
+
+def index_translation(web_conn, lang: str, db_path: str) -> int:
+    """Index one translation DB into fts_<lang>_trans. Returns paragraph count."""
+    table = create_trans_fts_table(web_conn, lang)
+    print(f"    Reading {os.path.basename(db_path)}...")
+    tconn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    BATCH_SIZE = 5000
+    inserted = 0
+    try:
+        for book_id, para_id, lines in _iter_paragraphs(tconn, lang):
+            trans_text = "\n".join(
+                clean_trans_for_indexing(line) for line in lines
+            )
+            web_conn.execute(
+                f'INSERT INTO "{table}" (book_id, para_id, trans_text) '
+                "VALUES (?, ?, ?)",
+                (book_id, para_id, trans_text),
+            )
+            inserted += 1
+            if inserted % BATCH_SIZE == 0:
+                web_conn.commit()
+                print(
+                    f"    {inserted:,} paragraphs committed ({lang}).",
+                    flush=True,
+                )
+        web_conn.commit()
+    finally:
+        tconn.close()
+    print(f"    ✓ {inserted:,} rows inserted into {table}.")
+    return inserted
+
+
+def rebuild_fts(
+    langs: Optional[List[str]] = None,
+    skip_translations: bool = False,
+    skip_pali: bool = False,
+    vacuum: bool = True,
+):
+    if skip_translations and skip_pali:
+        print("Nothing to do: both --skip-pali and --skip-translations given.")
+        return
     print("=" * 60)
     print("Rebuilding FTS indexes in webdata.db")
     print("Source: epitaka.db + epitaka_<lang>.db (read-only)")
     print("Target: webdata.db")
     print("=" * 60)
-    print("Rebuilding FTS indexes in webdata.db")
-    print("Source: epitaka.db (read-only)")
-    print("Target: webdata.db")
-    print("=" * 60)
 
     # ── Open databases ──────────────────────────────────────────────────
     print("\n[1] Opening databases...")
-    epi_conn = open_epitaka_db()
+    epi_conn = None if skip_pali else open_epitaka_db()
     web_conn = open_webdata_db()
-    print(f"    epitaka.db: {os.path.getsize(EPITAKA_DB):,} bytes")
+    if epi_conn is not None:
+        print(f"    epitaka.db: {os.path.getsize(EPITAKA_DB):,} bytes")
     print(
         f"    webdata.db: {'exists' if os.path.isfile(WEBDATA_DB) else 'will be created'}"
     )
@@ -226,106 +301,94 @@ def rebuild_fts(langs: Optional[List[str]] = None, skip_translations: bool = Fal
 
     # ── Drop & create tables ────────────────────────────────────────────
     print("\n[2] Resetting tables in webdata.db...")
-    if skip_translations:
-        drop_fts_tables(web_conn, trans_tables=[])
-    elif langs is None:
-        drop_fts_tables(web_conn, trans_tables=None)
-    else:
-        drop_fts_tables(
-            web_conn,
-            trans_tables=[fts_trans_table(l) for l, _ in targets],
-        )
-    create_fts_tables(web_conn)
-
-    # ── Query Pali text from epitaka.db ─────────────────────────────────
-    print("\n[3] Querying Pali text from epitaka.db...")
-    sent_rows = epi_conn.execute("""
-        SELECT book_id, para_id, line_id, pali
-        FROM sentences
-        ORDER BY book_id, para_id, line_id
-    """).fetchall()
-    print(f"    {len(sent_rows):,} individual lines found.")
-
-    # Group into paragraphs with newline-separated lines
-    print("\n[4] Building paragraphs (grouping lines by book_id, para_id)...")
-    paragraph_map = {}
-    for row in sent_rows:
-        key = (row["book_id"], row["para_id"])
-        if key not in paragraph_map:
-            paragraph_map[key] = []
-        paragraph_map[key].append(
-            {
-                "line_id": row["line_id"],
-                "pali": row["pali"],
-            }
-        )
-    print(f"    {len(paragraph_map):,} paragraphs built.")
-
-    # ── Word extraction ─────────────────────────────────────────────────
-    print("\n[5] Extracting words for autocomplete index...")
-    word_data = defaultdict(lambda: {"plain": "", "freq": 0})
-    for key, lines in paragraph_map.items():
-        for line in lines:
-            pali_text = (line["pali"] or "").replace("*", "")
-            pali_text = clean_pali_for_indexing(pali_text)
-            for w in pali_text.split():
-                w = w.strip('.,!?;:"()[]{}#*').lower()
-                if w:
-                    if not word_data[w]["plain"]:
-                        word_data[w]["plain"] = strip_diacritics(w)
-                    word_data[w]["freq"] += 1
-    print(f"    {len(word_data):,} unique words extracted.")
-
-    # ── Insert into paragraphs_fts ──────────────────────────────────────
-    print("\n[6] Inserting into paragraphs_fts (paragraph level)...")
-    BATCH_SIZE = 5000
-    inserted = 0
-    for (book_id, para_id), lines in paragraph_map.items():
-        # Join lines with newline so each line is a separate token span
-        para_text_parts = []
-        for line in lines:
-            pali = clean_pali_for_indexing((line["pali"] or "").replace("*", ""))
-            para_text_parts.append(pali)
-        para_text = "\n".join(para_text_parts)
-
-        web_conn.execute(
-            "INSERT INTO paragraphs_fts (book_id, para_id, paragraph_text) VALUES (?, ?, ?)",
-            (book_id, para_id, para_text),
-        )
-        inserted += 1
-        if inserted % BATCH_SIZE == 0:
-            web_conn.commit()
-            print(
-                f"    {inserted:,}/{len(paragraph_map):,} paragraph FTS rows committed."
+    if skip_pali:
+        if skip_translations:
+            pass
+        elif langs is None:
+            drop_fts_tables(web_conn, trans_tables=None, skip_pali=True)
+        else:
+            drop_fts_tables(
+                web_conn,
+                trans_tables=[fts_trans_table(l) for l, _ in targets],
+                skip_pali=True,
             )
-    web_conn.commit()
-    print(f"    ✓ {inserted:,} rows inserted into paragraphs_fts.")
+    else:
+        if skip_translations:
+            drop_fts_tables(web_conn, trans_tables=[], skip_pali=False)
+        elif langs is None:
+            drop_fts_tables(web_conn, trans_tables=None, skip_pali=False)
+        else:
+            drop_fts_tables(
+                web_conn,
+                trans_tables=[fts_trans_table(l) for l, _ in targets],
+                skip_pali=False,
+            )
+        create_fts_tables(web_conn)
 
-    # ── Insert into words ──────────────────────────────────────────────
-    print("\n[7] Inserting into words table...")
-    cursor = web_conn.cursor()
-    buffer = []
-    for word, data in word_data.items():
-        buffer.append((word, data["plain"], data["freq"]))
-        if len(buffer) >= BATCH_SIZE:
+    paragraph_count = 0
+    word_count = 0
+    if not skip_pali:
+        # ── Insert into paragraphs_fts + extract words (streaming) ──────
+        print("\n[3] Indexing Pali paragraphs (streaming)...")
+        word_data = defaultdict(lambda: {"plain": "", "freq": 0})
+        BATCH_SIZE = 5000
+        for book_id, para_id, lines in _iter_paragraphs(epi_conn, "pali"):
+            cleaned_lines = []
+            for pali in lines:
+                cleaned = clean_pali_for_indexing(pali.replace("*", ""))
+                cleaned_lines.append(cleaned)
+                for w in cleaned.split():
+                    w = w.strip('.,!?;:"()[]{}#*').lower()
+                    if w:
+                        if not word_data[w]["plain"]:
+                            word_data[w]["plain"] = strip_diacritics(w)
+                        word_data[w]["freq"] += 1
+            web_conn.execute(
+                "INSERT INTO paragraphs_fts (book_id, para_id, paragraph_text) "
+                "VALUES (?, ?, ?)",
+                (book_id, para_id, "\n".join(cleaned_lines)),
+            )
+            paragraph_count += 1
+            if paragraph_count % BATCH_SIZE == 0:
+                web_conn.commit()
+                print(
+                    f"    {paragraph_count:,} paragraphs indexed.",
+                    flush=True,
+                )
+        web_conn.commit()
+        print(f"    ✓ {paragraph_count:,} rows inserted into paragraphs_fts.")
+
+        # ── Insert into words ──────────────────────────────────────────
+        print("\n[4] Inserting into words table...")
+        cursor = web_conn.cursor()
+        buffer = []
+        for word, data in word_data.items():
+            buffer.append((word, data["plain"], data["freq"]))
+            if len(buffer) >= BATCH_SIZE:
+                cursor.executemany(
+                    "INSERT OR REPLACE INTO words (word, plain, frequency) "
+                    "VALUES (?, ?, ?)",
+                    buffer,
+                )
+                web_conn.commit()
+                buffer.clear()
+        if buffer:
             cursor.executemany(
-                "INSERT OR REPLACE INTO words (word, plain, frequency) VALUES (?, ?, ?)",
+                "INSERT OR REPLACE INTO words (word, plain, frequency) "
+                "VALUES (?, ?, ?)",
                 buffer,
             )
             web_conn.commit()
-            buffer.clear()
-    if buffer:
-        cursor.executemany(
-            "INSERT OR REPLACE INTO words (word, plain, frequency) VALUES (?, ?, ?)",
-            buffer,
-        )
-        web_conn.commit()
-    print(f"    ✓ {len(word_data):,} entries inserted into words.")
+        word_count = len(word_data)
+        del word_data
+        print(f"    ✓ {word_count:,} entries inserted into words.")
+    else:
+        print("\n[3] Skipping Pāli paragraphs (--skip-pali).")
 
     # ── Translation FTS tables (one per language) ───────────────────────
     trans_stats: List[Tuple[str, int]] = []
     if not skip_translations:
-        print("\n[8] Indexing translations (one FTS table per language)...")
+        print("\n[5] Indexing translations (one FTS table per language)...")
         if not targets:
             print("    No translation DBs found — skipping.")
         for lang, db_path in targets:
@@ -335,60 +398,28 @@ def rebuild_fts(langs: Optional[List[str]] = None, skip_translations: bool = Fal
             except Exception as e:
                 print(f"    ERROR indexing {lang}: {e}")
     else:
-        print("\n[8] Skipping translations (--skip-translations).")
+        print("\n[5] Skipping translations (--skip-translations).")
 
     # ── Finalize ──────────────────────────────────────────────────────────
-    print("\n[9] Vacuuming webdata.db...")
-    web_conn.execute("VACUUM")
+    if vacuum:
+        print("\n[6] Vacuuming webdata.db...")
+        web_conn.execute("VACUUM")
+    else:
+        print("\n[6] Skipping VACUUM (--no-vacuum).")
     print(f"    Final size: {os.path.getsize(WEBDATA_DB):,} bytes")
 
-    epi_conn.close()
+    if epi_conn is not None:
+        epi_conn.close()
     web_conn.close()
 
     print("\n" + "=" * 60)
     print("FTS rebuild complete!")
-    print(f"  {len(paragraph_map):,} Pāli paragraphs indexed")
-    print(f"  {len(word_data):,} unique words")
+    if not skip_pali:
+        print(f"  {paragraph_count:,} Pāli paragraphs indexed")
+        print(f"  {word_count:,} unique words")
     for lang, n in trans_stats:
         print(f"  {n:,} paragraphs indexed in fts_{lang}_trans")
     print("=" * 60)
-
-
-def index_translation(web_conn, lang: str, db_path: str) -> int:
-    """Index one translation DB into fts_<lang>_trans. Returns paragraph count."""
-    table = create_trans_fts_table(web_conn, lang)
-    print(f"    Reading {os.path.basename(db_path)}...")
-    tconn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
-    tconn.row_factory = sqlite3.Row
-    rows = tconn.execute("""
-        SELECT book_id, para_id, line_id, translation
-        FROM sentences
-        ORDER BY book_id, para_id, line_id
-    """).fetchall()
-    print(f"    {len(rows):,} translation lines found for '{lang}'.")
-
-    paragraph_map = {}
-    for row in rows:
-        key = (row["book_id"], row["para_id"])
-        if key not in paragraph_map:
-            paragraph_map[key] = []
-        paragraph_map[key].append(clean_trans_for_indexing(row["translation"] or ""))
-    tconn.close()
-
-    BATCH_SIZE = 5000
-    inserted = 0
-    for (book_id, para_id), lines in paragraph_map.items():
-        web_conn.execute(
-            f'INSERT INTO "{table}" (book_id, para_id, trans_text) VALUES (?, ?, ?)',
-            (book_id, para_id, "\n".join(lines)),
-        )
-        inserted += 1
-        if inserted % BATCH_SIZE == 0:
-            web_conn.commit()
-            print(f"    {inserted:,}/{len(paragraph_map):,} rows committed ({lang}).")
-    web_conn.commit()
-    print(f"    ✓ {inserted:,} rows inserted into {table}.")
-    return inserted
 
 
 if __name__ == "__main__":
@@ -403,8 +434,20 @@ if __name__ == "__main__":
         action="store_true",
         help="Only rebuild the Pāli paragraphs_fts + words tables",
     )
+    parser.add_argument(
+        "--skip-pali",
+        action="store_true",
+        help="Only rebuild translation FTS tables (leave paragraphs_fts/words untouched)",
+    )
+    parser.add_argument(
+        "--no-vacuum",
+        action="store_true",
+        help="Skip the final VACUUM (faster, needs less temporary disk space)",
+    )
     args = parser.parse_args()
     rebuild_fts(
         langs=[l for l in args.langs.split(",") if l.strip()] or None,
         skip_translations=args.skip_translations,
+        skip_pali=args.skip_pali,
+        vacuum=not args.no_vacuum,
     )

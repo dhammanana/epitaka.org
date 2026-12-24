@@ -47,6 +47,7 @@
       bookId:  {{ book_id | tojson }},
       baseUrl: {{ base_url | tojson }},
       lang:    {{ lang | tojson }},
+      nissayaAvailable: {{ nissaya_available | default(false) | tojson }},
       paraId:  {{ active_para_id | tojson }},
       lineId:  {{ active_line_id | tojson }},
       bookref: {
@@ -304,6 +305,9 @@
             {% if is_active and heading_translation %}
             <span class="section-heading-translation">{{ heading_translation | safe }}</span>
             {% endif %}
+            {% if is_active and heading_nissaya %}
+            <span class="section-heading-nissaya">{{ heading_nissaya | safe }}</span>
+            {% endif %}
           </{{ htag }}>
           <span class="chevron" aria-hidden="true">▶</span>
         </a>
@@ -314,6 +318,9 @@
             <span class="section-heading-text pali-text" lang="pi" data-pali-script="{{ script }}">{{ heading_display }}</span>
             {% if heading_translation %}
             <span class="section-heading-translation">{{ heading_translation | safe }}</span>
+            {% endif %}
+            {% if heading_nissaya %}
+            <span class="section-heading-nissaya">{{ heading_nissaya | safe }}</span>
             {% endif %}
           </{{ htag }}>
         </div>
@@ -424,6 +431,9 @@
             {% if sentence.translation %}
             <div class="translation-text">{{ sentence.translation | safe }}</div>
             {% endif %}
+            {% if sentence.nissaya %}
+            <div class="nissaya-text">{{ sentence.nissaya | safe }}</div>
+            {% endif %}
           </div>
           {% endfor %}
           {% if ns.current_para is not none %}</div>{% endif %}
@@ -468,6 +478,11 @@
             <div class="lang-check-group">
               <label class="lang-chip-toggle"><input type="checkbox" id="cb-pali"        name="pali">        Pāli</label>
               <label class="lang-chip-toggle"><input type="checkbox" id="cb-translation" name="translation"> Translation</label>
+              {% if nissaya_available %}
+              <label class="lang-chip-toggle" title="Show {{ nissaya_label }} translation">
+                <input type="checkbox" id="cb-nissaya" name="nissaya"> {{ nissaya_label }}
+              </label>
+              {% endif %}
             </div>
           </div>
 

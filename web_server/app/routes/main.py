@@ -39,6 +39,7 @@ from ..services import summaries as summaries_svc
 from ..services import book_names as book_names_svc
 from ..services import descriptions as descriptions_svc
 from ..services import pali_scripts as pali_scripts_svc
+from ..services import nissaya as nissaya_svc
 from ..config import Config
 
 import os
@@ -1118,6 +1119,13 @@ def book(lang, book_id, section_path=None):
 
     lang_info = translations[lang]
     hierarchy = load_hierarchy()
+    nissaya_available = nissaya_svc.has_nissaya(lang)
+    nissaya_version = Config.get_variant_info(lang, "nissaya")
+    nissaya_label = (
+        f"{lang_info['english_name']} {nissaya_version['label']}"
+        if nissaya_available and nissaya_version
+        else "Nissaya"
+    )
 
     with get_db() as conn:
         cursor = conn.cursor()
@@ -1148,6 +1156,7 @@ def book(lang, book_id, section_path=None):
         # ── Server-side render the expanded section content for SEO ───
         section_content = None
         heading_translation = None
+        heading_nissaya = None
         section_has_content = False
         # AI-written description/summary for this section (description_builder
         # in translator/). Used as the page's meta description and rendered at
@@ -1159,6 +1168,7 @@ def book(lang, book_id, section_path=None):
             )
             section_content = section_data["sentences"]
             heading_translation = section_data["heading_translation"]
+            heading_nissaya = section_data.get("heading_nissaya")
             section_has_content = section_data["has_content"]
             section_description = descriptions_svc.get_description(
                 book_id, active_para_id, lang
@@ -1531,7 +1541,10 @@ def book(lang, book_id, section_path=None):
         section_path=section_path,
         section_content=section_content,
         heading_translation=heading_translation,
+        heading_nissaya=heading_nissaya,
         section_has_content=section_has_content,
+        nissaya_available=nissaya_available,
+        nissaya_label=nissaya_label,
         section_description=section_description,
         book_links_by_line=book_links_by_line,
         summary_map=summary_map,

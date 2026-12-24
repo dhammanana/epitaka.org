@@ -43,7 +43,9 @@ from .summaries import get_summary_conn
 MAX_LIMIT = 50
 DEFAULT_LIMIT = 50
 MAX_SPAN = 100
-MAX_OCCURRENCES = 15
+MAX_OCCURRENCES = 50
+DEFAULT_OCCURRENCES = 15
+DEFAULT_BATCH_OCCURRENCES = 5
 MAX_SECTION_CHARS = 1200
 MAX_TOOL_CHARS = 120000  # enforced by the route before sending
 MAX_BATCH_QUERIES = 8
@@ -57,6 +59,8 @@ _SECTIONS_SEARCH_CACHE = TTLCache(max_size=64, ttl=120)
 _GET_SECTION_CACHE = TTLCache(max_size=256, ttl=300)
 _DICT_CACHE = TTLCache(max_size=256, ttl=300)
 _SEARCH_CACHE = TTLCache(max_size=128, ttl=300)
+_FTS_READY_CACHE = TTLCache(max_size=16, ttl=60)
+_TRANS_FALLBACK_CACHE = TTLCache(max_size=128, ttl=300)
 
 
 class ToolError(Exception):
@@ -214,7 +218,20 @@ TOOLS: list[dict] = [
             "get_dictionary_batch instead."
         ),
         "inputSchema": _obj(
-            {"term": _str('Pāli term to look up (e.g. "saṅkhāra").')},
+            {
+                "term": _str('Pāli term to look up (e.g. "saṅkhāra").'),
+                "occurrence_limit": _int(
+                    "Max canon occurrences to return (0–50, default 15; "
+                    "0 omits occurrences)."
+                ),
+                "occurrence_offset": _int(
+                    "Skip this many canon occurrences (pagination, default 0)."
+                ),
+                "include_occurrences": {
+                    "type": "boolean",
+                    "description": "Set false to omit canon occurrences (default true).",
+                },
+            },
             ["term"],
         ),
     },
@@ -223,7 +240,8 @@ TOOLS: list[dict] = [
         "description": (
             "Look up definitions and canon occurrences for MULTIPLE Pāli terms "
             "in ONE call. Use this instead of calling get_dictionary repeatedly "
-            "when you need to explain several terms."
+            "when you need to explain several terms. Occurrences default to a "
+            "small number per term to keep responses compact."
         ),
         "inputSchema": _obj(
             {
@@ -232,6 +250,17 @@ TOOLS: list[dict] = [
                     '"paññā", "vimutti"].',
                     {"type": "string"},
                 ),
+                "occurrence_limit": _int(
+                    "Max canon occurrences per term (0–50, default 5; "
+                    "0 omits occurrences)."
+                ),
+                "occurrence_offset": _int(
+                    "Skip this many canon occurrences per term (default 0)."
+                ),
+                "include_occurrences": {
+                    "type": "boolean",
+                    "description": "Set false to omit canon occurrences (default true).",
+                },
             },
             ["terms"],
         ),
@@ -566,6 +595,77 @@ def _batch_en_titles(book_id: str, para_ids: list[int]) -> dict[int, str]:
     return result
 
 
+def _plain_excerpt(text: str, limit: int = 400) -> str:
+    """Strip markdown/citation markup and return a bounded plain excerpt."""
+    if not text:
+        return ""
+    t = str(text)
+    t = re.sub(r"\[[^\]]*\]\([^)]*\)", " ", t)
+    t = re.sub(r"\[[^\]]*\]", " ", t)
+    t = re.sub(r"https?://\S+", " ", t)
+    t = re.sub(r"[#*_`>]+", " ", t)
+    t = _clean_text(t)
+    return _truncate(t, limit)
+
+
+def _batch_section_excerpts(
+    items: list[tuple[str, int, int]],
+    max_chars: int = 320,
+    max_lines: int = 25,
+) -> dict[tuple[str, int], tuple[str, str]]:
+    """Return {(book_id, para_start): (pali_excerpt, english_excerpt)}."""
+    out: dict[tuple[str, int], tuple[str, str]] = {}
+    if not items:
+        return out
+    tdb = get_translation_db("en")
+    with get_db() as conn:
+        for bid, ps, pe in items:
+            pali_ex = en_ex = ""
+            try:
+                rows = conn.execute(
+                    "SELECT pali FROM sentences WHERE book_id = ? "
+                    "AND para_id >= ? AND para_id <= ? "
+                    "ORDER BY para_id ASC, line_id ASC LIMIT ?",
+                    (bid, ps, pe, max_lines),
+                ).fetchall()
+                parts: list[str] = []
+                total = 0
+                for r in rows:
+                    text = _clean_text(r["pali"])
+                    if not text:
+                        continue
+                    parts.append(text)
+                    total += len(text)
+                    if total >= max_chars:
+                        break
+                pali_ex = _truncate(" ".join(parts), max_chars)
+            except Exception:
+                pass
+            if tdb is not None:
+                try:
+                    rows = tdb.execute(
+                        "SELECT translation FROM sentences WHERE book_id = ? "
+                        "AND para_id >= ? AND para_id <= ? "
+                        "ORDER BY para_id ASC, line_id ASC LIMIT ?",
+                        (bid, ps, pe, max_lines),
+                    ).fetchall()
+                    parts = []
+                    total = 0
+                    for r in rows:
+                        text = _clean_text(r["translation"])
+                        if not text:
+                            continue
+                        parts.append(text)
+                        total += len(text)
+                        if total >= max_chars:
+                            break
+                    en_ex = _truncate(" ".join(parts), max_chars)
+                except Exception:
+                    pass
+            out[(bid, ps)] = (pali_ex, en_ex)
+    return out
+
+
 def _batch_section_meta(book_id: str, para_ids: list[int]) -> tuple[dict, dict]:
     """Return (summaries_meta, descriptions_meta) for the given paragraphs."""
     summaries: dict[int, dict] = {}
@@ -581,7 +681,8 @@ def _batch_section_meta(book_id: str, para_ids: list[int]) -> tuple[dict, dict]:
             placeholders = ",".join("?" * len(chunk))
             try:
                 rows = sconn.execute(
-                    "SELECT para_start, title, sutta_title, vagga_title "
+                    "SELECT para_start, title, sutta_title, vagga_title, "
+                    "substr(content, 1, 3000) AS content "
                     "FROM summaries WHERE book_id = ? "
                     f"AND para_start IN ({placeholders})",
                     [book_id, *chunk],
@@ -593,6 +694,7 @@ def _batch_section_meta(book_id: str, para_ids: list[int]) -> tuple[dict, dict]:
                     "title": (row["title"] or "").strip(),
                     "sutta_title": (row["sutta_title"] or "").strip(),
                     "vagga_title": (row["vagga_title"] or "").strip(),
+                    "content": (row["content"] or "").strip(),
                 }
 
     dconn = get_description_conn()
@@ -662,6 +764,10 @@ def _build_section_rows(
                     path = f"{bid}/{title}" if title else bid
 
                 title_en = meta_s.get("title") or en_titles.get(pid, "")
+                summary = meta_d.get("description", "")
+                summary_en = meta_d.get("summary", "")
+                if not summary_en and meta_s.get("content"):
+                    summary_en = _plain_excerpt(meta_s["content"], 400)
                 results.append({
                     "book_id": bid,
                     "para_id": pid,
@@ -675,10 +781,25 @@ def _build_section_rows(
                     "vagga_title": meta_s.get("vagga_title", ""),
                     "path": path,
                     "book_name": book_name,
-                    "summary": meta_d.get("description", ""),
-                    "summary_en": meta_d.get("summary", ""),
+                    "summary": summary,
+                    "summary_en": summary_en,
                     "url": _reader_url(bid, pid),
                 })
+    missing = [
+        (r["book_id"], r["para_start"], r["para_end"])
+        for r in results
+        if not r["summary"] or not r["summary_en"]
+    ]
+    if missing:
+        excerpts = _batch_section_excerpts(missing)
+        for r in results:
+            pali_ex, en_ex = excerpts.get(
+                (r["book_id"], r["para_start"]), ("", "")
+            )
+            if not r["summary"]:
+                r["summary"] = pali_ex
+            if not r["summary_en"]:
+                r["summary_en"] = en_ex
     return results
 
 
@@ -790,6 +911,117 @@ def _enrich_search_results(rows: list[dict], hierarchy: dict) -> list[dict]:
 # Full-text search tools
 # ══════════════════════════════════════════════════════════════════════════
 
+def _fts_table_ready(conn, table: str) -> bool:
+    """True when an FTS table exists and has at least one row."""
+    cached = _FTS_READY_CACHE.get(table)
+    if cached is not None:
+        return cached
+    ready = False
+    try:
+        row = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+            (table,),
+        ).fetchone()
+        if row is not None:
+            ready = (
+                conn.execute(f'SELECT 1 FROM "{table}" LIMIT 1').fetchone()
+                is not None
+            )
+    except Exception:
+        ready = False
+    _FTS_READY_CACHE.set(table, ready)
+    return ready
+
+
+def _english_like_search(
+    norm_terms: list[str],
+    limit: int,
+    book_ids: set[str] | None = None,
+) -> list[dict]:
+    """Bounded LIKE fallback when the English FTS table is missing/empty."""
+    if not norm_terms:
+        return []
+    cache_key = (
+        "en-like",
+        tuple(norm_terms),
+        frozenset(book_ids) if book_ids else None,
+        limit,
+    )
+    cached = _TRANS_FALLBACK_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+
+    tdb = get_translation_db("en")
+    if tdb is None:
+        return []
+    try:
+        tdb.create_function(
+            "norm_trans",
+            1,
+            lambda text: normalize_pali(_clean_text(text or "")).lower(),
+        )
+    except Exception:
+        pass
+
+    bf_sql = ""
+    bf_params: list = []
+    if book_ids is not None:
+        ids = sorted(book_ids)
+        if not ids:
+            return []
+        placeholders = ",".join("?" * len(ids))
+        bf_sql = f" AND book_id IN ({placeholders})"
+        bf_params = ids
+
+    def scan(term: str, normalized: bool):
+        if normalized:
+            sql = (
+                "SELECT DISTINCT book_id, para_id FROM sentences "
+                "WHERE instr(norm_trans(translation), ?) > 0"
+                f"{bf_sql} LIMIT 5000"
+            )
+            params = [term, *bf_params]
+        else:
+            sql = (
+                "SELECT DISTINCT book_id, para_id FROM sentences "
+                "WHERE lower(translation) LIKE ? ESCAPE '\\'"
+                f"{bf_sql} LIMIT 5000"
+            )
+            pat = "%" + (
+                term.replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            ) + "%"
+            params = [pat, *bf_params]
+        rows = tdb.execute(sql, params).fetchall()
+        return {(r["book_id"], int(r["para_id"])) for r in rows}
+
+    common = None
+    for term in norm_terms:
+        try:
+            pairs = scan(term, normalized=False)
+            if not pairs:
+                pairs = scan(term, normalized=True)
+        except Exception:
+            _TRANS_FALLBACK_CACHE.set(cache_key, [])
+            return []
+        if not pairs:
+            _TRANS_FALLBACK_CACHE.set(cache_key, [])
+            return []
+        common = pairs if common is None else (common & pairs)
+        if not common:
+            _TRANS_FALLBACK_CACHE.set(cache_key, [])
+            return []
+
+    ordered = sorted(common or set())[:limit]
+    out = [
+        {"book_id": bid, "para_id": pid, "score": 0.0}
+        for bid, pid in ordered
+    ]
+    _TRANS_FALLBACK_CACHE.set(cache_key, out)
+    return out
+
+
 def _run_fts(
     conn,
     table: str,
@@ -854,12 +1086,27 @@ def _search_tipitaka_impl(
     hierarchy = load_hierarchy()
     fetch_limit = max(limit * 2, limit)
     with get_webdata_db() as wconn:
-        pali_rows, pali_relaxed = _run_fts(
-            wconn, "paragraphs_fts", norm_terms, fetch_limit, book_ids
-        )
-        en_rows, en_relaxed = _run_fts(
-            wconn, "fts_en_trans", norm_terms, fetch_limit, book_ids
-        )
+        if _fts_table_ready(wconn, "paragraphs_fts"):
+            pali_rows, pali_relaxed = _run_fts(
+                wconn, "paragraphs_fts", norm_terms, fetch_limit, book_ids
+            )
+        else:
+            pali_rows, pali_relaxed = [], False
+        en_ready = _fts_table_ready(wconn, "fts_en_trans")
+        if en_ready:
+            en_rows, en_relaxed = _run_fts(
+                wconn, "fts_en_trans", norm_terms, fetch_limit, book_ids
+            )
+        else:
+            en_rows, en_relaxed = [], False
+
+    en_like_fallback = False
+    if not en_ready:
+        # Index is missing/empty (e.g. an interrupted rebuild): fall back to
+        # a bounded LIKE scan of epitaka_en.db so search still returns hits.
+        en_rows = _english_like_search(norm_terms, fetch_limit, book_ids)
+        en_like_fallback = bool(en_rows)
+        en_relaxed = False
 
     merged: dict[tuple[str, int], dict] = {}
     method_parts = {"pali": False, "en": False}
@@ -883,7 +1130,9 @@ def _search_tipitaka_impl(
         return []
 
     method = "fts"
-    if method_parts["pali"] and method_parts["en"]:
+    if en_like_fallback:
+        method = "fts+translation-like" if method_parts["pali"] else "translation-like"
+    elif method_parts["pali"] and method_parts["en"]:
         method = "fts+translation"
     elif method_parts["en"] and not method_parts["pali"]:
         method = "translation"
@@ -1420,11 +1669,42 @@ def _search_dpd(term: str) -> list[dict]:
     return lookups
 
 
-def _dictionary_core(term: str) -> dict:
+def _parse_occurrence_opts(args: dict, default_limit: int):
+    include_raw = args.get("include_occurrences", True)
+    if isinstance(include_raw, str):
+        include = include_raw.strip().lower() not in ("0", "false", "no", "off", "")
+    else:
+        include = bool(include_raw)
+    try:
+        limit = int(args.get("occurrence_limit", default_limit))
+    except (TypeError, ValueError):
+        limit = default_limit
+    if limit < 0:
+        limit = default_limit
+    limit = min(limit, MAX_OCCURRENCES)
+    try:
+        offset = int(args.get("occurrence_offset", 0))
+    except (TypeError, ValueError):
+        offset = 0
+    offset = max(0, offset)
+    if limit == 0:
+        include = False
+    return include, limit, offset
+
+
+def _dictionary_core(
+    term: str,
+    occurrence_limit: int = DEFAULT_OCCURRENCES,
+    occurrence_offset: int = 0,
+    include_occurrences: bool = True,
+) -> dict:
     result: dict = {
         "term": term,
         "lookups": [],
         "canon_occurrences": [],
+        "occurrence_limit": occurrence_limit if include_occurrences else 0,
+        "occurrence_offset": occurrence_offset if include_occurrences else 0,
+        "occurrence_has_more": False,
     }
     try:
         result["lookups"] = _search_dpd(term)
@@ -1433,6 +1713,8 @@ def _dictionary_core(term: str) -> dict:
 
     # Canon occurrences from pali_definition (same prefix rule as the web
     # dictionary's "In the texts" source).
+    if not include_occurrences or occurrence_limit <= 0:
+        return result
     try:
         prefixes: list[str] = []
         for candidate in (term, normalize_pali(term)):
@@ -1447,7 +1729,7 @@ def _dictionary_core(term: str) -> dict:
             )
             exact_placeholders = ",".join("?" * len(exact_terms))
             with get_db() as conn:
-                rows = conn.execute(
+                raw_rows = conn.execute(
                     f"""
                     SELECT pd.book_id, pd.para_id, pd.line_id, pd.word,
                            pd.plain, pd.ending, s.pali
@@ -1462,12 +1744,20 @@ def _dictionary_core(term: str) -> dict:
                            THEN 0 ELSE 1 END,
                       length(pd.word), pd.word,
                       pd.book_id, pd.para_id, pd.line_id
-                    LIMIT ?
+                    LIMIT ? OFFSET ?
                     """,
-                    [*glob_params, *exact_terms, MAX_OCCURRENCES],
+                    [
+                        *glob_params,
+                        *exact_terms,
+                        occurrence_limit + 1,
+                        occurrence_offset,
+                    ],
                 ).fetchall()
                 hierarchy = load_hierarchy()
                 tdb = get_translation_db("en")
+
+            result["occurrence_has_more"] = len(raw_rows) > occurrence_limit
+            rows = raw_rows[:occurrence_limit]
 
             # Batch-fetch translations and line context in two queries
             # instead of 2 queries per occurrence (was 30 queries per term).
@@ -1555,17 +1845,37 @@ def _dictionary_core(term: str) -> dict:
     return result
 
 
+def _get_dictionary_entry(
+    term: str,
+    include_occurrences: bool,
+    occurrence_limit: int,
+    occurrence_offset: int,
+) -> dict:
+    cache_key = (
+        term.lower(),
+        include_occurrences,
+        occurrence_limit,
+        occurrence_offset,
+    )
+    cached = _DICT_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
+    data = _dictionary_core(
+        term,
+        occurrence_limit=occurrence_limit,
+        occurrence_offset=occurrence_offset,
+        include_occurrences=include_occurrences,
+    )
+    _DICT_CACHE.set(cache_key, data)
+    return data
+
+
 def tool_get_dictionary(args: dict):
     term = str(args.get("term") or "").strip()
     if not term:
         raise ToolError("Empty term")
-    cache_key = term.lower()
-    cached = _DICT_CACHE.get(cache_key)
-    if cached is not None:
-        return cached
-    data = _dictionary_core(term)
-    _DICT_CACHE.set(cache_key, data)
-    return data
+    include, limit, offset = _parse_occurrence_opts(args, DEFAULT_OCCURRENCES)
+    return _get_dictionary_entry(term, include, limit, offset)
 
 
 def tool_get_dictionary_batch(args: dict):
@@ -1576,13 +1886,12 @@ def tool_get_dictionary_batch(args: dict):
     ][:MAX_BATCH_TERMS]
     if not terms:
         raise ToolError("No terms provided")
+    include, limit, offset = _parse_occurrence_opts(
+        args, DEFAULT_BATCH_OCCURRENCES
+    )
     entries: list[dict] = []
     for term in terms:
-        cache_key = term.lower()
-        data = _DICT_CACHE.get(cache_key)
-        if data is None:
-            data = _dictionary_core(term)
-            _DICT_CACHE.set(cache_key, data)
+        data = _get_dictionary_entry(term, include, limit, offset)
         item = dict(data)
         item["term"] = term
         entries.append(item)

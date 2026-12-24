@@ -14,6 +14,7 @@ from ..utils.db import get_db, get_translation_db
 from ..utils.cache import TTLCache
 from ..utils.slugs import section_slug
 from .pali_scripts import get_book_headings, get_section_pali
+from .nissaya import get_section_nissaya
 
 # TOC + section content are static per (book, lang) and are fetched by the
 # book page, the section API, AND the mobile app — bots + readers hit the
@@ -208,20 +209,26 @@ def get_section_sentences(book_id, para_id, conn, lang_code=None, script=None):
             for tr in trans_cursor.fetchall():
                 translation_map[(tr['para_id'], tr['line_id'])] = tr['translation']
 
+    # Fetch Myanmar Nissaya variant content (when available for this language)
+    nissaya_map = get_section_nissaya(book_id, para_id, end_para, lang_code)
+
     # Server-rendered script text (None = keep Roman from epitaka.db).
     pali_map = get_section_pali(book_id, para_id, script)
 
     # Check if the first sentence is the heading itself (same para_id)
     heading_translation = None
+    heading_nissaya = None
     result = []
     for i, r in enumerate(rows):
         pid = r['para_id']
         lid = r['line_id']
         translation = translation_map.get((pid, lid), '')
+        nissaya = nissaya_map.get((pid, lid), '')
 
         # Skip the first row if it has the same para_id as the heading
         if i == 0 and pid == para_id:
             heading_translation = markdown_to_html(translation) if translation else None
+            heading_nissaya = nissaya or None
             continue
 
         pali_text = r['pali']
@@ -233,6 +240,7 @@ def get_section_sentences(book_id, para_id, conn, lang_code=None, script=None):
             'line_id':     lid,
             'pali':        markdown_to_html(pali_text) if pali_text else '',
             'translation': markdown_to_html(translation) if translation else '',
+            'nissaya':     nissaya,
             'vripage':     r['vripage'] or '',
             'ptspage':     r['ptspage'] or '',
             'mypage':      r['mypage'] or '',
@@ -242,6 +250,7 @@ def get_section_sentences(book_id, para_id, conn, lang_code=None, script=None):
     section = {
         'sentences': result,
         'heading_translation': heading_translation,
+        'heading_nissaya': heading_nissaya,
         'has_content': len(result) > 0,
     }
     _SECTION_CACHE.set(cache_key, section)

@@ -10,6 +10,7 @@ from ..utils.text import markdown_to_html
 from ..services.books import load_hierarchy
 from ..services.toc   import get_section_sentences
 from ..services.links import load_section_book_links
+from ..services.nissaya import get_heading_nissaya_map
 from .fts_search import register_search_route
 
 bp = Blueprint('api', __name__, url_prefix='/api')
@@ -32,6 +33,7 @@ def api_book_section(book_id, para_id):
         'para_id': para_id,
         'sentences': section_data['sentences'],
         'heading_translation': section_data['heading_translation'],
+        'heading_nissaya': section_data['heading_nissaya'],
         'has_content': section_data['has_content'],
     })
 
@@ -110,6 +112,24 @@ def api_heading_translations(book_id):
                     result[row['para_id']] = markdown_to_html(row['translation'])
 
     return jsonify(result)
+
+
+@bp.route('/book/<book_id>/heading_nissaya')
+def api_heading_nissaya(book_id):
+    """Return nissaya HTML for all heading sentences in a book."""
+    book_id = book_id.replace('_chunks', '')
+    lang = request.args.get('lang', '')
+    if not lang:
+        return jsonify({})
+
+    with get_db() as conn:
+        rows = conn.execute(
+            'SELECT para_id FROM headings WHERE book_id = ? AND level <= 6 ORDER BY para_id',
+            (book_id,)).fetchall()
+    headings = [r['para_id'] for r in rows]
+    if not headings:
+        return jsonify({})
+    return jsonify(get_heading_nissaya_map(book_id, headings, lang))
 
 
 # ── Related-paragraph lookup ───────────────────────────────────────────────────

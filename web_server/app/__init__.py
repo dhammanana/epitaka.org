@@ -162,6 +162,7 @@ def create_app(config_name='default'):
         'main.api_menu', 'main.suggest_word', 'main.search_headings_suggest',
         'main.bold_suggest', 'main.bold_definition',
         'api.api_book_section', 'api.api_book_sections', 'api.api_heading_translations',
+        'api.api_heading_nissaya',
         'api.book_links', 'api.book_link_section', 'api.get_related_para',
         'dictionary.api_dictionary', 'dictionary.api_dictionaries', 'api.fts_search',
     }

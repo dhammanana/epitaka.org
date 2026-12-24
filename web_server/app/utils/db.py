@@ -117,6 +117,30 @@ def get_translation_db(lang_code):
     return conn
 
 
+def get_nissaya_db(lang_code):
+    """Connect to ``epitaka_<lang>_nissaya.db`` (Myanmar Nissaya variant).
+
+    Returns a request-scoped connection or None when no nissaya DB exists for
+    the language. The nissaya DB has a different schema from regular
+    translation DBs (``content`` JSON instead of ``translation``).
+    """
+    cache_key = f'trans_db_{lang_code}_nissaya'
+    cached = getattr(g, cache_key, None)
+    if cached is not None:
+        return cached
+
+    db_path = Config.get_variant_path(lang_code, 'nissaya')
+    if not db_path:
+        setattr(g, cache_key, None)
+        return None
+
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    _configure(conn)
+    setattr(g, cache_key, conn)
+    return conn
+
+
 # ── Translation discovery ─────────────────────────────────────────────────
 
 def get_available_translations():
