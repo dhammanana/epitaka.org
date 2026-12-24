@@ -40,6 +40,7 @@ def render_nissaya_html(content):
             items = None
         if isinstance(items, list):
             parts = []
+            has_pair = False
             for item in items:
                 if not isinstance(item, dict):
                     continue
@@ -47,22 +48,28 @@ def render_nissaya_html(content):
                 meaning = (item.get("meaning") or "").strip()
                 note = (item.get("note") or "").strip()
                 if pali or meaning:
+                    if has_pair:
+                        parts.append('<span class="nissaya-sep">|</span>')
                     bits = ['<span class="nissaya-pair">']
                     if pali:
+                        colon = ":" if meaning else ""
                         bits.append(
-                            f'<span class="nissaya-pali">{_render_text(pali)}</span>'
+                            f'<strong class="nissaya-pali">{_render_text(pali)}{colon}</strong>'
                         )
                     if meaning:
+                        if pali:
+                            bits.append(" ")
                         bits.append(
                             f'<span class="nissaya-meaning">{_render_text(meaning)}</span>'
                         )
                     bits.append("</span>")
                     parts.append("".join(bits))
+                    has_pair = True
                 if note:
                     parts.append(
                         f'<span class="nissaya-note">{_render_text(note)}</span>'
                     )
-            return " ".join(parts)
+            return "".join(parts)
 
     return f'<span class="nissaya-plain">{_render_text(text)}</span>'
 
