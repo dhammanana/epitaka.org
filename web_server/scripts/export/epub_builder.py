@@ -23,6 +23,7 @@ from .data_loader import (
     clean_variant_note,
     tokenize_pali_variants,
 )
+from .metadata import script_iso15924
 
 
 # ── Font mapping: script code → (css_font_name, font_filename) ──────────
@@ -60,18 +61,22 @@ def _trans_script_for_lang(lang_code: str) -> str:
     return {"my_nissaya": "my"}.get(lang_code, "ro")
 
 
+def _pali_language(script: str) -> str:
+    subtag = script_iso15924(script)
+    return f"pi-{subtag}" if subtag else "pi"
+
+
 def build_epub(book: Book, output_path: str, cover_bytes: bytes = b"") -> str:
     ebook = epub.EpubBook()
 
-    lang = book.lang_code or "pi"
-    ebook.set_identifier(f"epitaka-{book.book_id}-{lang}")
+    primary_lang = book.lang_code or "pi"
+    lang = primary_lang
+    ebook.set_identifier(f"epitaka-{book.book_id}-{primary_lang}")
     ebook.set_title(_epub_title(book))
-    ebook.set_language(lang)
-    ebook.add_metadata("DC", "language", book.lang_code or "pi")
-    ebook.add_metadata("DC", "language", book.script)
+    ebook.set_language(primary_lang)
+    if primary_lang != "pi":
+        ebook.add_metadata("DC", "language", "pi")
     ebook.add_author("Chattha Sangayana Tipitaka")
-    if cover_bytes:
-        ebook.add_metadata("OPF", "cover", "cover-image", {"name": "cover"})
     ebook.add_metadata("DC", "subject", "Buddhism")
     ebook.add_metadata("DC", "subject", "Pali Canon")
     if book.sub_nikaya:
@@ -87,6 +92,7 @@ def build_epub(book: Book, output_path: str, cover_bytes: bytes = b"") -> str:
 
     if cover_bytes:
         ebook.set_cover("cover.png", cover_bytes, create_page=False)
+        ebook.metadata.pop(None, None)
 
     trans_script = _trans_script_for_lang(book.lang_code)
     css = epub.EpubItem(
@@ -188,9 +194,13 @@ def build_epub(book: Book, output_path: str, cover_bytes: bytes = b"") -> str:
 
 def _title_page(book, lang, css):
     title = _epub_title(book)
+    pali_lang = _pali_language(book.script)
     parts = []
     parts.append('<div class="title-page">')
-    parts.append(f'<h1 class="book-title">{_h(book.book_name)}</h1>')
+    parts.append(
+        f'<h1 class="book-title" lang="{pali_lang}" xml:lang="{pali_lang}">'
+        f"{_h(book.book_name)}</h1>"
+    )
     if book.english_name and book.english_name.lower() != book.book_name.lower():
         parts.append(f'<p class="book-subtitle">{_h(book.english_name)}</p>')
     parts.append('<div class="title-divider"></div>')
@@ -213,19 +223,22 @@ def _title_page(book, lang, css):
 
 def _toc_chapter(book, lang, css, intro_href, vagga_infos):
     """Visible Contents chapter: Pāli line + translation line, one link each."""
+    pali_lang = _pali_language(book.script)
     body = ['<div class="toc-page">']
     body.append('<h2 class="toc-title">Table of Contents</h2>')
     body.append('<div class="title-divider"></div>')
     if intro_href:
         body.append(
             '<div class="toc-entry"><a href="chap_intro.xhtml">'
-            f'<span class="toc-pali">{_h(book.book_name or "Introduction")}</span>'
+            f'<span class="toc-pali" lang="{pali_lang}" xml:lang="{pali_lang}">'
+            f'{_h(book.book_name or "Introduction")}</span>'
             "</a></div>"
         )
     for fname, title, trans, verses in vagga_infos:
         body.append(
             f'<div class="toc-entry"><a href="{fname}">'
-            f'<span class="toc-pali">{_h(title)}</span>'
+            f'<span class="toc-pali" lang="{pali_lang}" xml:lang="{pali_lang}">'
+            f"{_h(title)}</span>"
         )
         if trans:
             body.append(f'<br/><span class="toc-trans">{trans}</span>')
@@ -233,7 +246,8 @@ def _toc_chapter(book, lang, css, intro_href, vagga_infos):
         for href, vtitle, vtrans in verses:
             body.append(
                 '<div class="toc-entry toc-verse">'
-                f'<a href="{href}"><span class="toc-pali">{_h(vtitle)}</span>'
+                f'<a href="{href}"><span class="toc-pali" lang="{pali_lang}" '
+                f'xml:lang="{pali_lang}">{_h(vtitle)}</span>'
             )
             if vtrans:
                 body.append(f'<br/><span class="toc-trans">{vtrans}</span>')
@@ -248,9 +262,10 @@ def _toc_chapter(book, lang, css, intro_href, vagga_infos):
 def _intro_chapter(book, lang, css, vcounter, chap_notes):
     ch = epub.EpubHtml(title="Introduction", file_name="chap_intro.xhtml", lang=lang)
     ch.id = "chap_intro"
+    pali_lang = _pali_language(book.script)
     body = ["<h2>Introduction</h2>"]
     for s in book.intro_sentences:
-        body.append(_sentence_html(s, vcounter, chap_notes, "intro"))
+        body.append(_sentence_html(s, vcounter, chap_notes, "intro", pali_lang))
     body.append(_footnotes_html(chap_notes, "intro"))
     ch.content = "\n".join(body)
     ch.add_item(css)
@@ -262,7 +277,11 @@ def _vagga_chapter(vagga, book, lang, css, idx, vcounter, chap_notes):
     fname = f"chap_{idx:03d}.xhtml"
     ch = epub.EpubHtml(title=title, file_name=fname, lang=lang)
     ch.id = f"chap_{idx:03d}"
-    body = [f'<h2 class="section-heading">{_h(title)}</h2>']
+    pali_lang = _pali_language(book.script)
+    body = [
+        f'<h2 class="section-heading" lang="{pali_lang}" xml:lang="{pali_lang}">'
+        f"{_h(title)}</h2>"
+    ]
     if vagga.heading_translation:
         body.append(f'<p class="section-translation">{vagga.heading_translation}</p>')
 
@@ -270,14 +289,17 @@ def _vagga_chapter(vagga, book, lang, css, idx, vcounter, chap_notes):
     for vi, verse in enumerate(vagga.verses):
         vid = f"v_{idx}_{vi}"
         vtitle = verse.heading.title or f"Verse {vi + 1}"
-        body.append(f'<h3 class="verse-heading" id="{vid}">{_h(vtitle)}</h3>')
+        body.append(
+            f'<h3 class="verse-heading" id="{vid}" lang="{pali_lang}" '
+            f'xml:lang="{pali_lang}">{_h(vtitle)}</h3>'
+        )
         if verse.heading_translation:
             body.append(
                 f'<p class="section-translation">{verse.heading_translation}</p>'
             )
         body.append('<div class="verse-block">')
         for s in verse.sentences:
-            body.append(_sentence_html(s, vcounter, chap_notes, f"c{idx}"))
+            body.append(_sentence_html(s, vcounter, chap_notes, f"c{idx}", pali_lang))
         body.append("</div>")
         verse_link = epub.Link(f"{fname}#{vid}", vtitle, vid)
         verse_links.append(verse_link)
@@ -288,13 +310,14 @@ def _vagga_chapter(vagga, book, lang, css, idx, vcounter, chap_notes):
     return ch, verse_links
 
 
-def _sentence_html(s, vcounter, chap_notes, chap_key):
+def _sentence_html(s, vcounter, chap_notes, chap_key, pali_lang="pi-Latn"):
     parts = []
     if s.vripage:
         parts.append(f'<span class="vri-page-marker">— VRI page {s.vripage} —</span>')
     if s.pali:
         parts.append(
-            f'<div class="sentence-row"><span class="pali-text">'
+            f'<div class="sentence-row"><span class="pali-text" '
+            f'lang="{pali_lang}" xml:lang="{pali_lang}">'
             f"{_pali_with_notes(s.pali, vcounter, chap_notes, chap_key)}</span></div>"
         )
     if s.translation:

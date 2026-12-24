@@ -145,6 +145,37 @@ def script_name(code: str) -> str:
     return SCRIPT_NAMES.get(code.strip().lower(), code.upper())
 
 
+_SCRIPT_ISO15924 = {
+    "ro": "Latn",
+    "si": "Sinh",
+    "hi": "Deva",
+    "be": "Beng",
+    "as": "Beng",
+    "th": "Thai",
+    "lo": "Laoo",
+    "my": "Mymr",
+    "km": "Khmr",
+    "gm": "Guru",
+    "tt": "Lana",
+    "gj": "Gujr",
+    "te": "Telu",
+    "ka": "Knda",
+    "mm": "Mlym",
+    "ta": "Taml",
+    "br": "Brah",
+    "tb": "Tibt",
+    "cy": "Cyrl",
+    "ko": "Kore",
+}
+
+
+def script_iso15924(code: str) -> str:
+    """ISO 15924 script subtag for a short Pali script code."""
+    if not code:
+        return ""
+    return _SCRIPT_ISO15924.get(code.strip().lower(), "")
+
+
 def pack_label(script: str, lang: str) -> str:
     """Short human label, e.g. "Pali (Sinhala script) + Sinhala translation"."""
     s = script_name(script)

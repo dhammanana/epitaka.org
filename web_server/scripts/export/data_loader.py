@@ -274,6 +274,162 @@ def _strip_html(text: str) -> str:
     return re.sub(r"\s*\n\s*", "\n", text).strip()
 
 
+_ALLOWED_HTML_TAGS = {
+    "a",
+    "b",
+    "big",
+    "br",
+    "em",
+    "i",
+    "mark",
+    "small",
+    "span",
+    "strong",
+    "sub",
+    "sup",
+    "u",
+}
+_SANITIZE_TAG_RE = re.compile(r"<[^<>]*>")
+_HTML_TAG_NAME_RE = re.compile(r"<\s*(/?)\s*([^\s/>]+)([^<>]*)>")
+_MALFORMED_BOLD_RE = re.compile(r"<b><([^<>]+)></b>")
+_FOREIGN_SCRIPT_RE = re.compile(
+    "[\u0370-\u03ff\u0400-\u052f\u0590-\u06ff"
+    "\u0900-\u0dff\u0e00-\u0e7f\u1000-\u109f"
+    "\u1780-\u17ff\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]"
+)
+_MIXED_SCRIPT_REPLACEMENTS = (
+    ("трябваā", "vattabbā"),
+    ("трябва", "vattabbā"),
+    ("അല്ലെങ്കിൽ", "vattabbā"),
+    ("పరీక్షī", "upaparikkhī"),
+    ("adhikabhāvad നിരവധി", "adhikabhāvadassanato"),
+    ("Samaṇamuṇฑikā", "Samaṇamuṇḍikā"),
+    ("Koṇ膽añña", "Koṇḍañña"),
+    ("the四vaggakaraṇīya", "the catuvaggakaraṇīya"),
+    ("(agent) সাধন", "(agent) sādhana"),
+    ("그 순간 히", "that very moment"),
+    ("그 순간 ही", "that very moment"),
+    ("At 그 time", "At that time"),
+    ("and سپس stopped", "and then stopped"),
+    ("ภ", ""),
+)
+_MARKER_ONLY_PALI_RE = re.compile(r"^\d+\.[A-Za-z]\d+\.\d+$")
+
+
+def _repair_malformed_markup(text: str) -> str:
+    if not text or "<" not in text:
+        return text or ""
+    text = text.replace("<i_", "<i>")
+    text = text.replace("</<sup>", "</sup>")
+
+    def _bold(match: re.Match) -> str:
+        inner = match.group(1)
+        tokens = inner.strip().split()
+        tag = tokens[0].split("/")[0].lower() if tokens else ""
+        if tag in _ALLOWED_HTML_TAGS:
+            return match.group(0)
+        return f"<b>{inner}</b>"
+
+    return _MALFORMED_BOLD_RE.sub(_bold, text)
+
+
+def _sanitize_html_tags(text: str) -> str:
+    if not text or "<" not in text:
+        return text or ""
+
+    def _tag(match: re.Match) -> str:
+        raw = match.group(0)
+        parsed = _HTML_TAG_NAME_RE.fullmatch(raw)
+        if not parsed:
+            return ""
+        closing, name, rest = parsed.groups()
+        lname = name.lower()
+        if lname == "pe" and not closing and not rest.strip():
+            return "pe"
+        if lname not in _ALLOWED_HTML_TAGS:
+            return ""
+        if lname == "br":
+            return "<br/>"
+        if closing:
+            return f"</{lname}>"
+        return f"<{lname}{rest}>"
+
+    parts = []
+    pos = 0
+    for match in _SANITIZE_TAG_RE.finditer(text):
+        parts.append(text[pos : match.start()].replace("<", "&lt;"))
+        parts.append(_tag(match))
+        pos = match.end()
+    parts.append(text[pos:].replace("<", "&lt;"))
+    return "".join(parts)
+
+
+def _fix_italic_spacing(text: str) -> str:
+    return re.sub(r"(?<=[^\W\d_])<i>\s*", " <i>", text)
+
+
+def _strip_tags_for_compare(text: str) -> str:
+    return re.sub(r"\s+", " ", _strip_html(text)).strip()
+
+
+def _repair_mixed_script(text: str, pali_source: str = "") -> str:
+    if not text or not _FOREIGN_SCRIPT_RE.search(text):
+        return text
+    for found, replacement in _MIXED_SCRIPT_REPLACEMENTS:
+        if found in text:
+            text = text.replace(found, replacement)
+    if "naక్కువā" in text:
+        source = _strip_html(pali_source or "")
+        target = (
+            "na vattabbaṃ"
+            if re.search(r"\bna\s+vattabbaṃ\b", source)
+            else "na vattabbā"
+        )
+        text = text.replace("naక్కువā", target)
+    return text
+
+
+def normalize_pali_html(text: str) -> str:
+    text = _repair_malformed_markup(text or "")
+    return _sanitize_html_tags(text)
+
+
+def normalize_translation_html(text: str, pali_source: str = "") -> str:
+    text = _repair_mixed_script(text or "", pali_source)
+    text = _repair_malformed_markup(text)
+    text = _sanitize_html_tags(text)
+    return _fix_italic_spacing(text)
+
+
+def _is_marker_only_pali(pali: str) -> bool:
+    return bool(_MARKER_ONLY_PALI_RE.fullmatch((pali or "").strip()))
+
+
+def _suppress_marker_duplicate_translations(pali_sentences, translations):
+    if not translations:
+        return translations
+    result = dict(translations)
+    for idx, s in enumerate(pali_sentences):
+        if not _is_marker_only_pali(s.pali):
+            continue
+        key = (s.para_id, s.line_id)
+        text = result.get(key, "")
+        if not text:
+            continue
+        current = _strip_tags_for_compare(text)
+        for other_idx in (idx - 1, idx + 1):
+            if not 0 <= other_idx < len(pali_sentences):
+                continue
+            other = pali_sentences[other_idx]
+            if _is_marker_only_pali(other.pali):
+                continue
+            other_text = result.get((other.para_id, other.line_id), "")
+            if other_text and _strip_tags_for_compare(other_text) == current:
+                result[key] = ""
+                break
+    return result
+
+
 # Bracketed insertions in Pāli text — variant readings of the preceding
 # word (e.g. "[komamaṃ (ka.)]") as well as editorial cross-references
 # (e.g. "[saṃ. ni.1.249]").  Rendered as footnotes, never inline.
@@ -381,6 +537,8 @@ def load_book(
 
     # ── Load Pāli sentences ───────────────────────────────────────────
     pali_sentences = _load_pali_sentences(pali_db, book_id)
+    for s in pali_sentences:
+        s.pali = normalize_pali_html(s.pali)
 
     # ── Load translations (if available) ──────────────────────────────
     translations = {}
@@ -389,7 +547,24 @@ def load_book(
         trans_db = os.path.join(data_dir, f"epitaka_{lang_code}.db")
         if os.path.isfile(trans_db):
             translations = _load_translations(trans_db, book_id)
+            translations = {
+                (s.para_id, s.line_id): normalize_translation_html(
+                    translations[(s.para_id, s.line_id)], s.pali
+                )
+                for s in pali_sentences
+                if (s.para_id, s.line_id) in translations
+            }
+            translations = _suppress_marker_duplicate_translations(
+                pali_sentences, translations
+            )
             heading_translations = _load_heading_translations(trans_db, book_id)
+            heading_pali = {h.para_id: h.title for h in headings}
+            heading_translations = {
+                para_id: normalize_translation_html(
+                    text, heading_pali.get(para_id, "")
+                )
+                for para_id, text in heading_translations.items()
+            }
 
     # ── Batch-convert all Pāli text via Node.js ──────────────────────
     raw_texts = [s.pali for s in pali_sentences]
