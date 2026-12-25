@@ -998,6 +998,21 @@ body  {
   opacity: 0.55;
   font-weight: 400;
 }
+/* Legacy cached HTML (before the renderer emitted <strong> and explicit
+   separators) still renders with correct punctuation and spacing. */
+.nissaya-pair + .nissaya-pair::before {
+  content: "|";
+  display: inline-block;
+  margin: 0 0.35em;
+  color: var(--muted);
+  opacity: 0.55;
+  font-weight: 400;
+}
+span.nissaya-pali + .nissaya-meaning::before {
+  content: ": ";
+  color: var(--accent);
+  font-weight: 700;
+}
 .nissaya-note {
   display: block;
   margin-top: 0.35rem;
