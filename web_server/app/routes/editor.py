@@ -20,7 +20,6 @@ import sqlite3
 import threading
 import time
 from functools import wraps
-from html import escape as _html_escape
 from html import unescape as _html_unescape
 
 from flask import Blueprint, jsonify, request, session
@@ -34,6 +33,7 @@ _HASH_METHOD = 'pbkdf2:sha256'
 
 from ..utils.db import get_db, get_webdata_db, get_translation_db, get_translation_db_path
 from ..utils.ratelimit import client_ip
+from ..utils.text import sanitize_text_html
 from ..config import Config
 from ..services.books import load_hierarchy, organize_hierarchy
 from ..services.toc import get_book_toc
@@ -41,26 +41,6 @@ from ..services.toc import get_book_toc
 bp = Blueprint('editor', __name__, url_prefix='/editor/api')
 
 EMAIL_RE = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-
-# Only <b> / <i> markup is allowed in Pāli & translation text (italic book
-# titles, bold emphasis).  Matches the *escaped* form so re-enabling is safe:
-# after html.escape() every tag becomes &lt;…&gt;, and only the two allowed
-# ones are turned back into real tags — <script>, <img onerror=…>, etc. stay
-# escaped and can never inject HTML into the editor.
-_ALLOWED_ESCAPED_TAG = re.compile(r'&lt;(/)?(b|i)&gt;', re.IGNORECASE)
-
-
-def sanitize_text_html(text):
-    """
-    Return `text` with ONLY <b>/<i> markup preserved and everything else
-    HTML-escaped.  This runs server-side as defense-in-depth on every value
-    that is written into (or applied into) a translation database, so a
-    malicious payload can never end up stored as live HTML.
-    """
-    out = _html_escape(str(text or ''), quote=False)
-    return _ALLOWED_ESCAPED_TAG.sub(
-        lambda m: f'<{m.group(1) or ""}{m.group(2).lower()}>', out
-    )
 
 
 # ══════════════════════════════════════════════════════════════════════════

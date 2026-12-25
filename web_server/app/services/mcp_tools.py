@@ -12,8 +12,11 @@ Data sources (all existing web-server databases):
   * ``webdata.db``      — paragraphs_fts (Pāli full-text), fts_en_trans (English)
   * ``epitaka_en.db``   — English translations, study-guide summaries, descriptions
   * ``dpd-dictionary.db`` — Digital Pāli Dictionary
+  * ``translation_suggestions.db`` — pending translation-correction submissions
 
-Everything is read-only and safe to expose over the public endpoint.
+Read tools are safe to expose over the public endpoint. The one write tool,
+``submit_translation_suggestion``, only appends a pending suggestion to the
+separate suggestions DB and never modifies the translation databases.
 """
 from __future__ import annotations
 
@@ -29,6 +32,7 @@ from ..utils.db import (
     get_translation_db,
     get_webdata_db,
 )
+from ..utils.ratelimit import allow as _rate_allow, client_ip
 from ..utils.text import (
     HIGHLIGHT_STOPWORDS,
     like_escape,
@@ -38,6 +42,7 @@ from .books import load_hierarchy
 from .descriptions import get_description_conn
 from .dictionary import _definition_prefix
 from .summaries import get_summary_conn
+from . import translation_suggestions
 
 # ── Limits (mirror the app's MCP tool service) ────────────────────────────
 MAX_LIMIT = 50
@@ -373,6 +378,39 @@ TOOLS: list[dict] = [
                 ),
             },
             ["mula_book_id", "mula_para_id"],
+        ),
+    },
+    {
+        "name": "submit_translation_suggestion",
+        "description": (
+            "Submit a proposed correction to a translation line you noticed "
+            "while reading — for example, a mistranslation, omitted meaning, "
+            "wrong term or outdated wording. The suggestion is saved as "
+            "'pending' in a separate review queue and does NOT change the live "
+            "translation. Always provide the COMPLETE replacement text for the "
+            "exact line (not a fragment), using the lang/book_id/para_id/line_id "
+            "from the read result. Include a short note explaining the error "
+            "when useful. Only submit when you have a concrete correction, not "
+            "for style preferences."
+        ),
+        "inputSchema": _obj(
+            {
+                "lang": _str(
+                    'Translation language code to correct (e.g. "en", "si", '
+                    '"ta", "th", "my", "vi"). Defaults to "en".'
+                ),
+                "book_id": _str('Book ID (e.g. "D-i", "M-i", "Dhp").'),
+                "para_id": _int("Paragraph number of the translation line."),
+                "line_id": _int("Line number of the translation line."),
+                "suggested_translation": _str(
+                    "Full replacement translation for this line (same language "
+                    "as lang)."
+                ),
+                "note": _str(
+                    "Optional short explanation of the error (max 1000 chars)."
+                ),
+            },
+            ["book_id", "para_id", "line_id", "suggested_translation"],
         ),
     },
 ]
@@ -2331,6 +2369,33 @@ def tool_get_commentaries(args: dict):
 
 
 # ══════════════════════════════════════════════════════════════════════════
+# Translation correction submission
+# ══════════════════════════════════════════════════════════════════════════
+
+def tool_submit_translation_suggestion(args: dict):
+    try:
+        ip = client_ip()
+    except Exception:
+        ip = "unknown"
+    if not _rate_allow(f"mcp:submit_translation_suggestion:{ip}", 30, 60):
+        raise ToolError(
+            "Too many translation suggestions from this client; try again later."
+        )
+    try:
+        return translation_suggestions.submit_suggestion(
+            lang=args.get("lang") or "en",
+            book_id=args.get("book_id"),
+            para_id=args.get("para_id"),
+            line_id=args.get("line_id"),
+            suggested_translation=args.get("suggested_translation"),
+            note=args.get("note") or "",
+            source="mcp",
+        )
+    except translation_suggestions.SuggestionError as exc:
+        raise ToolError(str(exc)) from None
+
+
+# ══════════════════════════════════════════════════════════════════════════
 # Dispatch
 # ══════════════════════════════════════════════════════════════════════════
 
@@ -2347,6 +2412,7 @@ _HANDLERS = {
     "get_paragraph_content": tool_get_paragraph_content,
     "get_paragraph_content_batch": tool_get_paragraph_content_batch,
     "get_commentaries": tool_get_commentaries,
+    "submit_translation_suggestion": tool_submit_translation_suggestion,
 }
 
 

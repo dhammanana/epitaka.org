@@ -137,13 +137,15 @@
   <div class="page-header">
     <h1>Connect E-Piṭaka to your AI assistant</h1>
     <p>
-      E-Piṭaka runs a free, public <strong>Model Context Protocol (MCP)</strong>
+      E-Piṭaka runs a free, public       <strong>Model Context Protocol (MCP)</strong>
       server. Add it to ChatGPT, Gemini, Claude, Cursor, VS Code or any MCP
       client and ask deep questions about the Tipiṭaka. Your assistant can
       search the Pāli Canon and its English translations, read whole passages,
       look up Pāli words in the dictionary, and open the commentaries
       (Aṭṭhakathā) and sub-commentaries (Ṭīkā) — with links back to
-      epitaka.org for every source.
+      epitaka.org for every source. If it notices a translation mistake while
+      reading, it can submit a suggested correction for review; suggestions
+      never edit the live text directly.
     </p>
   </div>
 
@@ -151,8 +153,8 @@
     <div class="label">Streamable HTTP endpoint — no API key needed</div>
     <div class="endpoint-row">
       <code class="endpoint" id="mcp-endpoint">{{ endpoint }}</code>
-      <span class="badge">read-only</span>
-      <span class="badge">12 tools</span>
+      <span class="badge">read + submit</span>
+      <span class="badge">{{ tools|length }} tools</span>
     </div>
   </section>
 
@@ -258,7 +260,9 @@ Transport: Streamable HTTP</pre>
     <code>get_dictionary</code> for Pāli terms, <code>get_paragraph_content</code>
     to read the full passage, and <code>get_commentaries</code> for the
     Aṭṭhakathā and Ṭīkā explanation. Every result includes a link back to
-    epitaka.org.
+    epitaka.org. If the assistant spots a translation mistake while reading,
+    it can use <code>submit_translation_suggestion</code> to queue a correction
+    for review.
   </div>
 
   <h2>Available tools</h2>

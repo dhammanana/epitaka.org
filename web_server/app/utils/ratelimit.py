@@ -109,6 +109,11 @@ def _check(key, limit, window):
         return True
 
 
+def allow(key, limit, window=60):
+    """Check/consume one token for a non-route caller (e.g. an MCP tool)."""
+    return _check(key, limit, window)
+
+
 def rate_limit(limit, window=60):
     """Decorator: allow ``limit`` requests per ``window`` seconds per IP.
 

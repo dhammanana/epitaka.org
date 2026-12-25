@@ -88,6 +88,22 @@ def get_webdata_db():
     yield g.webdata_db
 
 
+# ── Translation suggestions database ──────────────────────────────────────
+# Separate file for user/AI-submitted translation corrections. Kept out of
+# webdata.db and the translation DBs so corrections can never interfere with
+# live content or search indexes.
+
+@contextmanager
+def get_suggestions_db():
+    """Connect to translation_suggestions.db (pending correction queue)."""
+    db_path = Config.TRANSLATION_SUGGESTIONS_DB
+    if not hasattr(g, 'suggestions_db') or g.suggestions_db is None:
+        g.suggestions_db = sqlite3.connect(db_path)
+        g.suggestions_db.row_factory = sqlite3.Row
+        _configure(g.suggestions_db, writable=True)
+    yield g.suggestions_db
+
+
 # ── Translation databases ──────────────────────────────────────────────────
 
 def get_translation_db(lang_code):

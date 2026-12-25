@@ -12,6 +12,7 @@ from .routes.readers import bp as reader_bp, init_reader_db
 from .routes.editor import bp as editor_bp, init_editor_db, bootstrap_super_admin
 from .routes.mcp import bp as mcp_bp
 from .services.initialize_db import init_all_search_tables
+from .services.translation_suggestions import init_suggestions_db
 from .utils.assets import get_asset_version, APP_VERSION
 from .utils.slugs import section_slug
 import os, time, glob
@@ -75,6 +76,7 @@ def create_app(config_name='default'):
             init_auth_db()
             init_reader_db()
         init_editor_db()
+        init_suggestions_db()
         bootstrap_super_admin()
 
     # Register all blueprints
@@ -123,6 +125,10 @@ def create_app(config_name='default'):
         wdb = g.pop('webdata_db', None)
         if wdb is not None:
             wdb.close()
+        # Close translation_suggestions.db connection
+        sdb = g.pop('suggestions_db', None)
+        if sdb is not None:
+            sdb.close()
         # Section descriptions use a separate read-only connection stored on
         # Flask's request context. Close it here just like the other
         # request-scoped SQLite connections to avoid leaking file descriptors.

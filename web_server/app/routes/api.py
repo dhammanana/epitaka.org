@@ -5,7 +5,9 @@ Updated for new schema: pali column, level column, separate translation DBs.
 """
 from flask import Blueprint, jsonify, request
 
+from ..services import translation_suggestions
 from ..utils.db   import get_db, get_translation_db
+from ..utils.ratelimit import rate_limit
 from ..utils.text import markdown_to_html
 from ..services.books import load_hierarchy
 from ..services.toc   import get_section_sentences
@@ -294,3 +296,43 @@ def book_link_section():
         'dst_line':      dst_line,
         'sentences':     sentences,
     })
+
+
+# ── Translation correction suggestions ───────────────────────────────────────
+
+@bp.route('/translation-suggestions', methods=['POST'])
+@rate_limit(30, 60)
+def api_submit_translation_suggestion():
+    """Submit a translation correction for human/AI review.
+
+    Used by the mobile app and other clients. The live translation databases
+    are never modified here; the suggestion is stored in the separate
+    translation_suggestions.db with status='pending'.
+
+    Body (JSON):
+      lang                   "en" (default) or any deployed language code
+      book_id                e.g. "D-i"
+      para_id, line_id       exact sentence to correct
+      suggested_translation  full replacement text for that line
+      note                   optional reason (max 1000 chars)
+      source                 optional: "app" (default) | "web"
+    """
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'error': 'JSON object required'}), 400
+    source = str(data.get('source') or 'app').strip().lower()
+    if source not in ('app', 'web'):
+        return jsonify({'error': 'source must be "app" or "web"'}), 400
+    try:
+        result = translation_suggestions.submit_suggestion(
+            lang=data.get('lang') or 'en',
+            book_id=data.get('book_id'),
+            para_id=data.get('para_id'),
+            line_id=data.get('line_id'),
+            suggested_translation=data.get('suggested_translation'),
+            note=data.get('note') or '',
+            source=source,
+        )
+    except translation_suggestions.SuggestionError as exc:
+        return jsonify({'error': str(exc)}), 400
+    return jsonify(result), 200 if result.get('duplicate') else 201

@@ -25,6 +25,14 @@ SUPPORTED_VERSIONS = {"2024-11-05", "2025-03-26", "2025-06-18"}
 SERVER_NAME = "epitaka"
 SERVER_VERSION = "1.0.0"
 MAX_BODY_BYTES = 256 * 1024
+SERVER_INSTRUCTIONS = (
+    "Use the read tools to browse the Tipitaka, its translations, dictionary "
+    "and commentaries. While reading a translation, if you notice a clear "
+    "mistake or outdated wording, you may call submit_translation_suggestion "
+    "with the corrected full-line translation. Submissions are pending human "
+    "review and do not change the live translation; never claim a suggestion "
+    "has been applied."
+)
 
 
 def _apply_cors(response):
@@ -99,6 +107,7 @@ def _dispatch(msg: dict) -> tuple[dict | None, dict]:
                             "name": SERVER_NAME,
                             "version": SERVER_VERSION,
                         },
+                        "instructions": SERVER_INSTRUCTIONS,
                     },
                 ),
                 {"Mcp-Session-Id": session_id},

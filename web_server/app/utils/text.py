@@ -1,7 +1,21 @@
 import re
 import unicodedata
 from functools import lru_cache
+from html import escape as _html_escape
+
 from ..config import Config
+
+# Only <b> / <i> markup is allowed in Pāli & translation text (italic book
+# titles, bold emphasis). Everything else is HTML-escaped.
+_ALLOWED_ESCAPED_TAG = re.compile(r'&lt;(/)?(b|i)&gt;', re.IGNORECASE)
+
+
+def sanitize_text_html(text):
+    """Keep only <b>/<i> markup; HTML-escape everything else."""
+    out = _html_escape(str(text or ''), quote=False)
+    return _ALLOWED_ESCAPED_TAG.sub(
+        lambda m: f'<{m.group(1) or ""}{m.group(2).lower()}>', out
+    )
 
 # ─────────────────────────────────────────────
 # Text Processing Helpers
