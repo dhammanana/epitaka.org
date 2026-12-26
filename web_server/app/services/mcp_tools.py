@@ -20,6 +20,7 @@ separate suggestions DB and never modifies the translation databases.
 """
 from __future__ import annotations
 
+import copy
 import html as _html
 import json
 import re
@@ -52,7 +53,9 @@ MAX_OCCURRENCES = 50
 DEFAULT_OCCURRENCES = 15
 DEFAULT_BATCH_OCCURRENCES = 5
 MAX_SECTION_CHARS = 1200
-MAX_TOOL_CHARS = 120000  # enforced by the route before sending
+MAX_TOOL_CHARS = 120000  # structural budget applied by serialize_result()
+_MIN_STRING_KEEP = 32
+_TRUNCATION_NOTE_RESERVE = 260
 MAX_BATCH_QUERIES = 8
 MAX_BATCH_TERMS = 10
 MAX_BATCH_RANGES = 20
@@ -111,6 +114,10 @@ TOOLS: list[dict] = [
                     "Max results (1–50, default 50). Pass a small limit like 10 "
                     "for fast responses."
                 ),
+                "offset": _int(
+                    "Skip this many results (pagination, default 0). When set, "
+                    "returns {results, limit, offset, has_more, next_offset}."
+                ),
             },
             ["query"],
         ),
@@ -132,6 +139,11 @@ TOOLS: list[dict] = [
                 "limit": _int(
                     "Max merged results (1–50, default 50). Small limits answer "
                     "faster."
+                ),
+                "offset": _int(
+                    "Skip this many merged results (pagination, default 0). "
+                    "When set, returns {results, limit, offset, has_more, "
+                    "next_offset}."
                 ),
             },
             ["queries"],
@@ -170,6 +182,11 @@ TOOLS: list[dict] = [
                     "Max merged results (1–50, default 50). Small limits answer "
                     "faster."
                 ),
+                "offset": _int(
+                    "Skip this many merged results (pagination, default 0). "
+                    "When set, returns {results, limit, offset, has_more, "
+                    "next_offset}."
+                ),
             },
             ["queries", "categories"],
         ),
@@ -189,6 +206,10 @@ TOOLS: list[dict] = [
                     "summaries (Pāli or English)."
                 ),
                 "limit": _int("Max sections (1–50, default 20)."),
+                "offset": _int(
+                    "Skip this many sections (pagination, default 0). When set, "
+                    "returns {results, limit, offset, has_more, next_offset}."
+                ),
             },
             ["query"],
         ),
@@ -435,6 +456,10 @@ def _parse_int(raw, default: int = 0) -> int:
         return int(raw)
     except (TypeError, ValueError):
         return default
+
+
+def _parse_offset(raw) -> int:
+    return max(0, _parse_int(raw, 0))
 
 
 def _clean_text(text) -> str:
@@ -1105,24 +1130,27 @@ def _run_fts(
     )
 
 
-def _search_tipitaka_impl(
+def _search_tipitaka_page(
     query: str,
     limit: int,
     book_ids: set[str] | None = None,
-) -> list[dict]:
+    offset: int = 0,
+) -> tuple[list[dict], bool]:
     raw_terms, norm_terms = _split_query_tokens(query)
     if not norm_terms:
         raise ToolError("Empty query")
+    offset = max(0, offset)
     cache_key = (
         query.strip().lower(),
         limit,
+        offset,
         frozenset(book_ids) if book_ids else None,
     )
     cached = _SEARCH_CACHE.get(cache_key)
     if cached is not None:
         return cached
     hierarchy = load_hierarchy()
-    fetch_limit = max(limit * 2, limit)
+    fetch_limit = offset + limit + 1
     with get_webdata_db() as wconn:
         if _fts_table_ready(wconn, "paragraphs_fts"):
             pali_rows, pali_relaxed = _run_fts(
@@ -1165,7 +1193,7 @@ def _search_tipitaka_impl(
     add(en_rows, "en")
 
     if not merged:
-        return []
+        return [], False
 
     method = "fts"
     if en_like_fallback:
@@ -1180,12 +1208,39 @@ def _search_tipitaka_impl(
     ordered = sorted(
         merged.values(),
         key=lambda r: (r["score"], r["book_id"], r["para_id"]),
-    )[:limit]
-    for r in ordered:
+    )[: offset + limit + 1]
+    has_more = len(ordered) > offset + limit
+    page = ordered[offset:offset + limit]
+    for r in page:
         r["search_method"] = method
-    results = _enrich_search_results(ordered, hierarchy)
-    _SEARCH_CACHE.set(cache_key, results)
+    results = _enrich_search_results(page, hierarchy)
+    out = (results, has_more)
+    _SEARCH_CACHE.set(cache_key, out)
+    return out
+
+
+def _search_tipitaka_impl(
+    query: str,
+    limit: int,
+    book_ids: set[str] | None = None,
+) -> list[dict]:
+    results, _has_more = _search_tipitaka_page(query, limit, book_ids, 0)
     return results
+
+
+def _paginated_payload(
+    results: list[dict],
+    limit: int,
+    offset: int,
+    has_more: bool,
+) -> dict:
+    return {
+        "results": results,
+        "limit": limit,
+        "offset": offset,
+        "has_more": has_more,
+        "next_offset": offset + len(results) if has_more else None,
+    }
 
 
 def tool_search_tipitaka(args: dict):
@@ -1193,7 +1248,11 @@ def tool_search_tipitaka(args: dict):
     if not query:
         raise ToolError("Empty query")
     limit = _parse_limit(args.get("limit", args.get("top_k")))
-    return _search_tipitaka_impl(query, limit)
+    offset = _parse_offset(args.get("offset"))
+    results, has_more = _search_tipitaka_page(query, limit, offset=offset)
+    if args.get("offset") is not None:
+        return _paginated_payload(results, limit, offset, has_more)
+    return results
 
 
 def tool_search_tipitaka_batch(args: dict):
@@ -1205,13 +1264,16 @@ def tool_search_tipitaka_batch(args: dict):
     if not queries:
         raise ToolError("No queries provided")
     limit = _parse_limit(args.get("limit", args.get("top_k")))
+    offset = _parse_offset(args.get("offset"))
+    paginated = args.get("offset") is not None
+    per_query = min(offset + limit + 1, 200)
     seen = set()
     merged: list[dict] = []
     errors: list[str] = []
     any_ok = False
     for q in queries:
         try:
-            results = _search_tipitaka_impl(q, limit)
+            results = _search_tipitaka_impl(q, per_query)
             any_ok = True
         except ToolError as exc:
             errors.append(str(exc))
@@ -1223,6 +1285,10 @@ def tool_search_tipitaka_batch(args: dict):
                 merged.append(item)
     if not any_ok and errors:
         raise ToolError(errors[0])
+    if paginated:
+        has_more = len(merged) > offset + limit
+        page = merged[offset:offset + limit]
+        return _paginated_payload(page, limit, offset, has_more)
     return merged[:limit]
 
 
@@ -1338,16 +1404,19 @@ def tool_search_by_category(args: dict):
         raise ToolError("No queries provided")
     hierarchy = load_hierarchy()
     allowed = _resolve_books(args, hierarchy)
-    if not allowed:
-        return []
     limit = _parse_limit(args.get("limit", args.get("top_k")))
+    offset = _parse_offset(args.get("offset"))
+    paginated = args.get("offset") is not None
+    if not allowed:
+        return _paginated_payload([], limit, offset, False) if paginated else []
+    per_query = min(offset + limit + 1, 200)
     seen = set()
     merged: list[dict] = []
     errors: list[str] = []
     any_ok = False
     for q in queries:
         try:
-            results = _search_tipitaka_impl(q, limit, book_ids=allowed)
+            results = _search_tipitaka_impl(q, per_query, book_ids=allowed)
             any_ok = True
         except ToolError as exc:
             errors.append(str(exc))
@@ -1359,6 +1428,10 @@ def tool_search_by_category(args: dict):
                 merged.append(item)
     if not any_ok and errors:
         raise ToolError(errors[0])
+    if paginated:
+        has_more = len(merged) > offset + limit
+        page = merged[offset:offset + limit]
+        return _paginated_payload(page, limit, offset, has_more)
     return merged[:limit]
 
 
@@ -1371,7 +1444,9 @@ def tool_search_sections(args: dict):
     if not query:
         raise ToolError("Empty query")
     limit = min(_parse_limit(args.get("limit", args.get("top_k")), 20), 50)
-    cache_key = (query.lower(), limit)
+    offset = _parse_offset(args.get("offset"))
+    paginated = args.get("offset") is not None
+    cache_key = (query.lower(), limit, offset)
     cached = _SECTIONS_SEARCH_CACHE.get(cache_key)
     if cached is not None:
         return cached
@@ -1380,7 +1455,7 @@ def tool_search_sections(args: dict):
     if not raw_terms:
         raise ToolError("No valid terms")
 
-    fetch = max(limit * 2, limit)
+    fetch = offset + limit + 1
     candidates: list[tuple[str, int]] = []
     seen: set[tuple[str, int]] = set()
 
@@ -1495,10 +1570,12 @@ def tool_search_sections(args: dict):
                 pass
 
     hierarchy = load_hierarchy()
-    results = _build_section_rows(candidates[: max(limit, fetch)], hierarchy)
-    results = results[:limit]
-    _SECTIONS_SEARCH_CACHE.set(cache_key, results)
-    return results
+    results = _build_section_rows(candidates[:fetch], hierarchy)
+    has_more = len(results) > offset + limit
+    page = results[offset:offset + limit]
+    out = _paginated_payload(page, limit, offset, has_more) if paginated else page
+    _SECTIONS_SEARCH_CACHE.set(cache_key, out)
+    return out
 
 
 def tool_get_section(args: dict):
@@ -2078,6 +2155,7 @@ def tool_get_paragraph_content(args: dict):
         raise ToolError("Missing para_start")
     if para_end < para_start:
         para_end = para_start
+    requested_end = para_end
     if para_end - para_start >= MAX_SPAN:
         para_end = para_start + MAX_SPAN - 1
 
@@ -2133,7 +2211,7 @@ def tool_get_paragraph_content(args: dict):
             "full_text_en": trans_join,
         })
 
-    return {
+    result = {
         "book_id": book_id,
         "book_name": book_name,
         "para_start": para_start,
@@ -2141,6 +2219,14 @@ def tool_get_paragraph_content(args: dict):
         "paragraphs": paragraphs,
         "url": _reader_url(book_id, para_start),
     }
+    if para_end < requested_end:
+        result["has_more"] = True
+        result["next_para_start"] = para_end + 1
+        result["note"] = (
+            f"Returned paragraphs {para_start}–{para_end} (max {MAX_SPAN} per "
+            f"call). Call again with para_start={para_end + 1} for more."
+        )
+    return result
 
 
 def tool_get_paragraph_content_batch(args: dict):
@@ -2428,11 +2514,131 @@ def run_tool(name: str, args: dict | None):
     return handler(args)
 
 
+def _json_dumps(payload) -> str:
+    return json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+
+
+def _find_largest_shrinkable(root) -> dict:
+    """Locate the largest list or long string inside a JSON structure."""
+    best: dict = {"size": -1, "kind": None, "container": None, "key": None}
+
+    def consider_str(value: str, container, key) -> None:
+        if len(value) > best["size"]:
+            best.update(
+                size=len(value), kind="str", container=container, key=key
+            )
+
+    def consider_list(value: list) -> None:
+        if value:
+            size = len(_json_dumps(value))
+            if size > best["size"]:
+                best.update(
+                    size=size, kind="list", container=value, key=None
+                )
+
+    def visit(node) -> None:
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if key == "_truncated":
+                    continue
+                if isinstance(value, str):
+                    consider_str(value, node, key)
+                elif isinstance(value, list):
+                    consider_list(value)
+                    visit(value)
+                elif isinstance(value, dict):
+                    visit(value)
+        elif isinstance(node, list):
+            for index, value in enumerate(node):
+                if isinstance(value, str):
+                    consider_str(value, node, index)
+                elif isinstance(value, list):
+                    consider_list(value)
+                    visit(value)
+                elif isinstance(value, dict):
+                    visit(value)
+
+    visit(root)
+    return best
+
+
+def _shrink_largest(root) -> int | None:
+    """Shrink one list/string in place. Returns dropped item count or None."""
+    best = _find_largest_shrinkable(root)
+    kind = best["kind"]
+    if kind == "list":
+        items = best["container"]
+        remove = max(1, len(items) // 2)
+        start = max(0, len(items) - remove)
+        removed = len(items) - start
+        del items[start:]
+        return removed
+    if kind == "str":
+        text = best["container"][best["key"]]
+        if len(text) <= _MIN_STRING_KEEP:
+            return None
+        keep = max(_MIN_STRING_KEEP, len(text) // 2)
+        best["container"][best["key"]] = text[:keep] + "…"
+        return 0
+    return None
+
+
 def serialize_result(payload) -> str:
-    text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
-    if len(text) > MAX_TOOL_CHARS:
-        text = (
-            text[:MAX_TOOL_CHARS]
-            + "…[truncated by MCP server; re-call with a smaller limit/offset]"
-        )
-    return text
+    """Serialize a tool result, keeping JSON valid under the size budget.
+
+    Instead of slicing the JSON string mid-document (which produced invalid
+    JSON and silently lost data), oversized results are trimmed structurally:
+    whole array items are dropped and long strings shortened, then a
+    ``_truncated`` note tells the model to paginate for more.
+    """
+    text = _json_dumps(payload)
+    if len(text) <= MAX_TOOL_CHARS:
+        return text
+
+    original_chars = len(text)
+    payload = copy.deepcopy(payload)
+    root_is_dict = isinstance(payload, dict)
+    soft_limit = (
+        max(1, MAX_TOOL_CHARS - _TRUNCATION_NOTE_RESERVE)
+        if root_is_dict
+        else MAX_TOOL_CHARS
+    )
+    dropped = 0
+    guard = 0
+    while len(_json_dumps(payload)) > soft_limit and guard < 512:
+        guard += 1
+        removed = _shrink_largest(payload)
+        if removed is None:
+            break
+        dropped += removed
+
+    if root_is_dict:
+        payload["_truncated"] = {
+            "dropped_items": dropped,
+            "original_chars": original_chars,
+            "note": (
+                "Result was trimmed to fit the MCP size budget; JSON is still "
+                "valid. Re-call with a smaller limit or use offset/para_start "
+                "pagination for more."
+            ),
+        }
+
+    guard = 0
+    while len(_json_dumps(payload)) > MAX_TOOL_CHARS and guard < 512:
+        guard += 1
+        removed = _shrink_largest(payload)
+        if removed is None:
+            break
+        dropped += removed
+
+    text = _json_dumps(payload)
+    if len(text) <= MAX_TOOL_CHARS:
+        return text
+    return _json_dumps({
+        "_truncated": True,
+        "original_chars": original_chars,
+        "note": (
+            "Result exceeded the MCP size budget and could not be trimmed; "
+            "re-call with a smaller limit or paginate with offset."
+        ),
+    })

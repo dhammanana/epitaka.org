@@ -108,6 +108,26 @@
     .tool .desc { font-size: 0.84rem; color: var(--text); margin-top: 0.25rem; }
     .tool .args { font-size: 0.75rem; color: var(--muted); margin-top: 0.4rem; }
 
+    .visual-steps {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.75rem; margin: 0 0 2rem;
+    }
+    .visual-step {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 10px; padding: 0.85rem 0.75rem; text-align: center;
+    }
+    .visual-step svg {
+      width: 100%; max-width: 140px; height: auto; display: block;
+      margin: 0 auto 0.5rem; color: var(--accent);
+    }
+    .visual-step h3 { margin: 0 0 0.2rem; font-size: 0.85rem; }
+    .visual-step p { margin: 0; font-size: 0.76rem; color: var(--muted); }
+    @media (max-width: 640px) {
+      .visual-steps { grid-template-columns: 1fr; }
+      .visual-step { display: flex; align-items: center; gap: 0.75rem; text-align: left; }
+      .visual-step svg { width: 76px; flex-shrink: 0; margin: 0; }
+    }
+
     .tip {
       margin-top: 1.5rem; padding: 0.9rem 1.1rem;
       background: var(--accent-light); border-radius: 8px; font-size: 0.88rem;
@@ -159,6 +179,53 @@
   </section>
 
   <h2>Set up in your AI app</h2>
+
+  <div class="visual-steps" aria-label="Three-step setup overview">
+    <div class="visual-step">
+      <svg viewBox="0 0 120 84" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="8" y="8" width="104" height="68" rx="8"/>
+        <path d="M8 24h104"/>
+        <circle cx="18" cy="16" r="1.6" fill="currentColor" stroke="none"/>
+        <circle cx="24" cy="16" r="1.6" fill="currentColor" stroke="none"/>
+        <circle cx="30" cy="16" r="1.6" fill="currentColor" stroke="none"/>
+        <rect x="20" y="34" width="80" height="12" rx="4"/>
+        <path d="M28 40h28"/>
+        <circle cx="88" cy="40" r="4"/>
+        <rect x="20" y="52" width="80" height="12" rx="4" stroke-dasharray="3 4"/>
+        <path d="M28 58h22"/>
+      </svg>
+      <div>
+        <h3>1. Open Connectors</h3>
+        <p>Settings → Connectors in ChatGPT, Claude or Gemini.</p>
+      </div>
+    </div>
+    <div class="visual-step">
+      <svg viewBox="0 0 120 84" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="8" y="10" width="104" height="64" rx="8"/>
+        <path d="M20 26h44"/>
+        <rect x="20" y="36" width="80" height="14" rx="4"/>
+        <path d="M27 43h46"/>
+        <rect x="72" y="56" width="28" height="12" rx="6" fill="currentColor" stroke="none"/>
+        <path d="M79 62h14" stroke="#fff" stroke-width="2"/>
+      </svg>
+      <div>
+        <h3>2. Paste the URL</h3>
+        <p>Add custom connector with <code>{{ endpoint }}</code> and no auth.</p>
+      </div>
+    </div>
+    <div class="visual-step">
+      <svg viewBox="0 0 120 84" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 14h72a8 8 0 0 1 8 8v18a8 8 0 0 1-8 8H42l-12 10V48h-18a8 8 0 0 1-8-8V22a8 8 0 0 1 8-8Z"/>
+        <path d="M26 28h40M26 36h26"/>
+        <path d="M78 52h24a6 6 0 0 1 6 6v8a6 6 0 0 1-6 6H92l-8 6v-6h-6a6 6 0 0 1-6-6v-8a6 6 0 0 1 6-6Z" fill="currentColor" stroke="none" opacity=".18"/>
+        <path d="M84 62h16M84 68h10"/>
+      </svg>
+      <div>
+        <h3>3. Ask a question</h3>
+        <p>Start a new chat and ask about the Tipiṭaka.</p>
+      </div>
+    </div>
+  </div>
 
   <section class="client">
     <h3>ChatGPT (web / desktop / mobile)</h3>
@@ -260,9 +327,12 @@ Transport: Streamable HTTP</pre>
     <code>get_dictionary</code> for Pāli terms, <code>get_paragraph_content</code>
     to read the full passage, and <code>get_commentaries</code> for the
     Aṭṭhakathā and Ṭīkā explanation. Every result includes a link back to
-    epitaka.org. If the assistant spots a translation mistake while reading,
-    it can use <code>submit_translation_suggestion</code> to queue a correction
-    for review.
+    epitaka.org. For long results, use the <code>offset</code> parameter (or
+    <code>para_start</code> for passages) and follow <code>has_more</code> /
+    <code>next_offset</code> instead of requesting everything at once. If the
+    assistant spots a translation mistake while reading, it can use
+    <code>submit_translation_suggestion</code> to queue a correction for
+    review.
   </div>
 
   <h2>Available tools</h2>

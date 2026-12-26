@@ -27,11 +27,13 @@ SERVER_VERSION = "1.0.0"
 MAX_BODY_BYTES = 256 * 1024
 SERVER_INSTRUCTIONS = (
     "Use the read tools to browse the Tipitaka, its translations, dictionary "
-    "and commentaries. While reading a translation, if you notice a clear "
-    "mistake or outdated wording, you may call submit_translation_suggestion "
-    "with the corrected full-line translation. Submissions are pending human "
-    "review and do not change the live translation; never claim a suggestion "
-    "has been applied."
+    "and commentaries. Keep responses compact: pass a small limit and use the "
+    "offset/para_start pagination fields (has_more, next_offset, "
+    "next_para_start) to fetch more only when needed. While reading a "
+    "translation, if you notice a clear mistake or outdated wording, you may "
+    "call submit_translation_suggestion with the corrected full-line "
+    "translation. Submissions are pending human review and do not change the "
+    "live translation; never claim a suggestion has been applied."
 )
 
 

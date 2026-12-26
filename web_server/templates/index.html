@@ -246,6 +246,65 @@
       </div>
       </div>
     </section>
+
+    {# MCP setup teaser: link to the full guide and show the 3-step flow
+       with original inline SVG illustrations (no third-party images). #}
+    <section class="landing-mcp" aria-label="Connect E-Piṭaka to AI assistants">
+      <p class="landing-apps-label">Connect to AI assistants</p>
+      <h2 class="landing-mcp-title">Use E-Piṭaka inside ChatGPT, Claude, Gemini &amp; more</h2>
+      <p class="landing-mcp-sub">
+        Add our free public <strong>MCP server</strong> to your favourite AI app.
+        No API key, no install — works on web, desktop and mobile.
+      </p>
+      <div class="mcp-steps">
+        <div class="mcp-step">
+          <div class="mcp-step-art" aria-hidden="true">
+            <svg viewBox="0 0 120 84" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="8" y="8" width="104" height="68" rx="8"/>
+              <path d="M8 24h104"/>
+              <circle cx="18" cy="16" r="1.6" fill="currentColor" stroke="none"/>
+              <circle cx="24" cy="16" r="1.6" fill="currentColor" stroke="none"/>
+              <circle cx="30" cy="16" r="1.6" fill="currentColor" stroke="none"/>
+              <rect x="20" y="34" width="80" height="12" rx="4"/>
+              <path d="M28 40h28"/>
+              <circle cx="88" cy="40" r="4"/>
+              <rect x="20" y="52" width="80" height="12" rx="4" stroke-dasharray="3 4"/>
+              <path d="M28 58h22"/>
+            </svg>
+          </div>
+          <h3>1. Open Connectors</h3>
+          <p>In ChatGPT, Claude or Gemini go to <strong>Settings → Connectors</strong> (or Apps → Advanced settings).</p>
+        </div>
+        <div class="mcp-step">
+          <div class="mcp-step-art" aria-hidden="true">
+            <svg viewBox="0 0 120 84" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="8" y="10" width="104" height="64" rx="8"/>
+              <path d="M20 26h44"/>
+              <rect x="20" y="36" width="80" height="14" rx="4"/>
+              <path d="M27 43h46"/>
+              <rect x="72" y="56" width="28" height="12" rx="6" fill="currentColor" stroke="none"/>
+              <path d="M79 62h14" stroke="#fff" stroke-width="2"/>
+            </svg>
+          </div>
+          <h3>2. Paste the URL</h3>
+          <p>Choose <strong>Add custom connector</strong>, paste <code>epitaka.org/mcp</code> and leave authentication as <strong>None</strong>.</p>
+        </div>
+        <div class="mcp-step">
+          <div class="mcp-step-art" aria-hidden="true">
+            <svg viewBox="0 0 120 84" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 14h72a8 8 0 0 1 8 8v18a8 8 0 0 1-8 8H42l-12 10V48h-18a8 8 0 0 1-8-8V22a8 8 0 0 1 8-8Z"/>
+              <path d="M26 28h40M26 36h26"/>
+              <path d="M78 52h24a6 6 0 0 1 6 6v8a6 6 0 0 1-6 6H92l-8 6v-6h-6a6 6 0 0 1-6-6v-8a6 6 0 0 1 6-6Z" fill="currentColor" stroke="none" opacity=".18"/>
+              <path d="M84 62h16M84 68h10"/>
+            </svg>
+          </div>
+          <h3>3. Ask a question</h3>
+          <p>Start a new chat and ask, for example: “Explain dependent origination with sutta citations.”</p>
+        </div>
+      </div>
+      <a class="mcp-cta" href="{{ base_url }}/mcp">Setup guide for ChatGPT, Claude, Gemini, Cursor &amp; VS Code →</a>
+      <p class="mcp-note">Free · No API key · Streamable HTTP · 13 tools</p>
+    </section>
   </div>
 
   {# ── Server-rendered content for search engines ──────────────────
@@ -281,7 +340,8 @@
       <p class="seo-canon-links">
         <a href="{{ base_url }}/{{ lang }}/canon">{{ seo_home.canon }}</a> ·
         <a href="{{ base_url }}/en/download">{{ seo_home.download }}</a> ·
-        <a href="{{ base_url }}/epitaka-app">Get the E-Piṭaka app</a>
+        <a href="{{ base_url }}/epitaka-app">Get the E-Piṭaka app</a> ·
+        <a href="{{ base_url }}/mcp">Connect AI assistants (MCP)</a>
       </p>
 
       <p class="seo-footer-links">
