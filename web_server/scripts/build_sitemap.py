@@ -274,6 +274,7 @@ def write_pages_sitemap(langs: list[str], lastmod: str | None = None):
     # it once with en + x-default alternates (no per-language variants exist).
     for path, priority in (('/epitaka-app', '0.9'),
                            ('/en/download', '0.8'),
+                           ('/mcp', '0.8'),
                            ('/about', '0.5'),
                            ('/privacy', '0.3')):
         url = BASE_URL + path

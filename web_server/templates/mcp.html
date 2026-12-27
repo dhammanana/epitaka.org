@@ -1,377 +1,511 @@
+{# ═══════════════════════════════════════════════════════════════════════════
+   /mcp — setup guide for people. AI clients POST JSON-RPC to the same URL
+   (see app/routes/mcp.py). Look: a palm-leaf manuscript bundle — gold leaves,
+   lacquer covers, one cord through the holes. All CSS is local to this page.
+   ═══════════════════════════════════════════════════════════════════════ #}
+{% macro code(text) %}
+<div class="code"><pre tabindex="0"><code>{{ text }}</code></pre><button class="copy" type="button" data-copy="{{ text }}">Copy</button></div>
+{% endmacro %}
+{% set json_servers = '{\n  "mcpServers": {\n    "epitaka": {\n      "%s": "' ~ endpoint ~ '"\n    }\n  }\n}' %}
+{% set plain = {
+  'search_tipitaka': 'Finds passages by word or phrase, in Pāli and in English.',
+  'search_tipitaka_batch': 'Searches with several synonyms together and merges the results.',
+  'search_by_category': 'Limits a search to the Vinaya, Suttas, Abhidhamma or one Nikāya.',
+  'search_sections': 'Finds which suttas deal with a subject, by title and summary.',
+  'get_section': 'Shows one sutta or chapter with its summary and what it contains.',
+  'get_headings': 'Gives the table of contents of a book.',
+  'get_books': 'Lists every book, with its Piṭaka and Nikāya.',
+  'get_paragraph_content': 'Reads the Pāli line by line, with its English translation.',
+  'get_paragraph_content_batch': 'Reads passages from different books together.',
+  'get_commentaries': 'Opens the Aṭṭhakathā and Ṭīkā on a passage.',
+  'get_dictionary': 'Gives meaning, grammar and sentences where the word occurs.',
+  'get_dictionary_batch': 'Explains a group of related terms in one step.',
+  'submit_translation_suggestion': 'Sends a proposed correction to a person for review. The published text does not change.'
+} %}
+{% set groups = [
+  ('Search', ['search_sections', 'search_tipitaka', 'search_tipitaka_batch', 'search_by_category']),
+  ('Read', ['get_paragraph_content', 'get_paragraph_content_batch', 'get_commentaries']),
+  ('Browse', ['get_books', 'get_headings', 'get_section']),
+  ('Pāli words', ['get_dictionary', 'get_dictionary_batch']),
+  ('Contribute', ['submit_translation_suggestion'])
+] %}
+{% set questions = [
+  'Explain dependent origination, quoting the suttas.',
+  'What does the commentary add to the first verse of the Dhammapada?',
+  'Compare how sati is used in the Dīgha and Saṃyutta Nikāyas.',
+  'Find what the Buddha said to lay people about earning a living.',
+  'Take me through the Mettā Sutta line by line, with the Pāli.'
+] %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>MCP Server — Connect E-Piṭaka to ChatGPT, Gemini &amp; Claude</title>
-  <meta name="description" content="Connect E-Piṭaka's Tipiṭaka, dictionary and commentary tools to ChatGPT, Gemini, Claude and other AI assistants through the Model Context Protocol (MCP).">
+  <title>Connect the Tipiṭaka to Claude, ChatGPT &amp; Gemini — E-Piṭaka MCP</title>
+  <meta name="description" content="Free MCP server for the Pāli Canon. Let Claude, ChatGPT, Gemini and other AI assistants search and read the Tipiṭaka with translations, commentaries and a Pāli dictionary. No account needed.">
   <link rel="canonical" href="{{ page_url }}">
 
-  <meta property="og:title"       content="E-Piṭaka MCP Server">
-  <meta property="og:description" content="Give ChatGPT, Gemini, Claude and other AI assistants direct access to the Chaṭṭha Saṅgāyana Tipiṭaka, Pāli dictionary and commentaries.">
+  <meta property="og:title"       content="Let your AI assistant read the Tipiṭaka">
+  <meta property="og:description" content="Free connector for Claude, ChatGPT, Gemini and more: the Pāli Canon with translations, commentaries and dictionary.">
   <meta property="og:type"        content="website">
   <meta property="og:site_name"   content="E-Piṭaka">
   <meta property="og:url"         content="{{ page_url }}">
   <meta property="og:image"       content="{{ site_url }}/static/og-image.png">
   <meta name="twitter:card"        content="summary_large_image">
-  <meta name="twitter:title"       content="E-Piṭaka MCP Server">
-  <meta name="twitter:description" content="Give ChatGPT, Gemini, Claude and other AI assistants direct access to the Tipiṭaka.">
+  <meta name="twitter:title"       content="Let your AI assistant read the Tipiṭaka">
+  <meta name="twitter:description" content="Free connector for Claude, ChatGPT, Gemini and more.">
+  <meta name="twitter:image"       content="{{ site_url }}/static/og-image.png">
 
   <link rel="alternate" hreflang="x-default" href="{{ page_url }}">
   <link rel="alternate" hreflang="en" href="{{ page_url }}">
-
   <link rel="icon" type="image/x-icon" href="/favicon.ico">
   <link rel="icon" type="image/png" sizes="512x512" href="/static/icon.png">
   <link rel="apple-touch-icon" href="/static/icon.png">
+  <meta name="theme-color" content="#5b1a1a">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "E-Piṭaka MCP server",
+        "description": "Lets AI assistants search and read the Pāli Canon with translations, commentaries and a dictionary.",
+        "applicationCategory": "ReferenceApplication",
+        "operatingSystem": "Any",
+        "url": {{ page_url | tojson }},
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "publisher": { "@type": "Organization", "name": "E-Piṭaka", "url": {{ (site_url ~ '/') | tojson }} }
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Home", "item": {{ home_url | tojson }} },
+          { "@type": "ListItem", "position": 2, "name": "Connect an AI assistant", "item": {{ page_url | tojson }} }
+        ]
+      }
+    ]
+  }
+  </script>
+
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,400;0,600;1,400&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
 
   <style>
     :root {
-      --bg: #faf7f2; --surface: #ffffff; --border: #e8e0d5;
-      --accent: #8b5e3c; --accent-light: #f5ede4;
-      --text: #2d2420; --muted: #8a7a6e;
-      --font-serif: 'Crimson Pro', Georgia, serif;
-      --font-sans: 'DM Sans', system-ui, sans-serif;
+      /* site tokens (also read by the consent banner) */
+      --bg: #faf7f2; --surface: #ffffff; --border: #e0d5c5;
+      --accent: #8b5e3c; --text: #2b1a12; --muted: #6d5a4c;
+      /* manuscript */
+      --lacquer: #5b1a1a; --lacquer-deep: #43100f;
+      --leaf: #e6cc92; --leaf-lit: #f0dcae; --leaf-edge: #b08a45; --ink: #2a1709;
+      --cord: #9b2f22;
+      --serif: 'Crimson Pro', 'Crimson Text', Georgia, serif;
+      --sans: 'DM Sans', system-ui, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --hole: 22%;
     }
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: var(--font-sans); background: var(--bg); color: var(--text); line-height: 1.6; }
-    a { color: var(--accent); text-decoration: none; }
-    a:hover { text-decoration: underline; }
+    html { scroll-behavior: smooth; }
+    body { font: 400 1.2rem/1.55 var(--serif); background: var(--bg); color: var(--text); }
+    a { color: var(--cord); text-underline-offset: 0.18em; text-decoration-thickness: 1px; }
+    :focus-visible { outline: 3px solid var(--cord); outline-offset: 3px; border-radius: 3px; }
+    .wrap { width: min(1080px, 100% - 2.5rem); margin-inline: auto; }
+    .skip { position: absolute; left: -9999px; }
+    .skip:focus { left: 1rem; top: 1rem; background: #fff; padding: .5rem 1rem; z-index: 5; }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
-    .topbar {
-      position: sticky; top: 0; z-index: 20;
-      display: flex; align-items: center; gap: 0.75rem;
-      padding: 0.6rem 1rem;
-      background: var(--surface); border-bottom: 1px solid var(--border);
-    }
-    .topbar .book-title { flex: 1; font-family: var(--font-serif); font-weight: 600; color: var(--accent); }
-    .breadcrumb {
-      font-size: 0.78rem; color: var(--muted);
-      padding: 0.5rem 1rem; border-bottom: 1px solid var(--border);
-      max-width: 900px; margin: 0 auto;
-    }
-    .breadcrumb span[aria-hidden] { margin: 0 0.3rem; opacity: 0.5; }
-    main { max-width: 900px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    /* ── Lacquer cover ───────────────────────────────────────── */
+    .cover { background: var(--lacquer); color: #fbeed3; padding-bottom: 4.5rem; }
+    .cover :focus-visible { outline-color: var(--leaf-lit); }
+    .bar { display: flex; justify-content: space-between; gap: 1rem; padding-block: 1.1rem; font: 500 .95rem/1.4 var(--sans); }
+    .bar a { color: var(--leaf-lit); text-decoration: none; }
+    .bar a:hover { text-decoration: underline; }
+    .bar .home { font: 600 1.35rem/1 var(--serif); }
+    .bar nav { display: flex; gap: 1.5rem; }
+    h1 { font-weight: 400; font-size: clamp(2.6rem, 7vw, 5rem); line-height: 1; letter-spacing: -.022em; max-width: 13ch; margin: clamp(2rem, 6vw, 4.5rem) 0 1.4rem; text-wrap: balance; }
+    .lead { max-width: 37em; font-size: 1.32rem; line-height: 1.45; color: #f0d9b4; text-wrap: pretty; }
+    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .9rem 1.6rem; margin: 2rem 0 3rem; font-family: var(--sans); font-size: 1rem; }
+    .btn { display: inline-block; font: 500 1.05rem/1 var(--sans); padding: 1rem 1.5rem; border-radius: 4px; text-decoration: none; background: var(--leaf-lit); color: var(--ink); }
+    .btn:hover { background: #fff3d6; }
+    .actions .alt { color: var(--leaf-lit); }
 
-    .page-header { margin-bottom: 2rem; padding-bottom: 1.5rem; border-bottom: 1px solid var(--border); }
-    .page-header h1 { font-family: var(--font-serif); font-size: clamp(1.6rem, 4vw, 2.2rem); font-weight: 600; margin-bottom: 0.6rem; }
-    .page-header p { color: var(--muted); font-size: 0.95rem; max-width: 720px; }
+    /* ── A leaf: long strip, fibre lines, two cord holes ─────── */
+    .leaf {
+      position: relative; color: var(--ink);
+      background:
+        repeating-linear-gradient(0deg, rgba(120,82,28,.07) 0 1px, transparent 1px 5px),
+        linear-gradient(90deg, #d6b978, var(--leaf) 5%, var(--leaf-lit) 50%, var(--leaf) 95%, #d6b978);
+      border-block: 1px solid var(--leaf-edge);
+      border-radius: 5px / 50%;
+    }
+    .leaf::before, .leaf::after {
+      content: ''; position: absolute; top: 50%; width: 17px; height: 17px; margin: -8.5px;
+      border-radius: 50%; background: var(--hole-bg, var(--lacquer)); box-shadow: 0 0 0 2px var(--leaf-edge);
+    }
+    .leaf::before { left: var(--hole); }
+    .leaf::after  { left: calc(100% - var(--hole)); }
 
-    .endpoint-card {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
-      padding: 1.1rem 1.2rem; margin-bottom: 2rem;
-    }
-    .endpoint-card .label { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 0.35rem; }
-    .endpoint-row { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
-    code.endpoint {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 0.95rem; background: var(--accent-light);
-      padding: 0.35rem 0.6rem; border-radius: 6px; word-break: break-all;
-    }
-    .badge { display: inline-block; font-size: 0.74rem; padding: 0.15rem 0.5rem; border-radius: 999px; background: var(--accent-light); color: var(--accent); font-weight: 600; }
+    .address { display: grid; grid-template-columns: var(--hole) 1fr var(--hole); align-items: center; min-height: 92px; }
+    .address code { grid-column: 2; text-align: center; font: 400 clamp(1.15rem, 3.2vw, 2.1rem)/1.2 var(--serif); overflow-wrap: anywhere; padding-inline: 1.5rem; user-select: all; }
+    .address .copy { grid-column: 3; justify-self: center; margin-left: 1.5rem; }
+    .copy { font: 500 .9rem/1 var(--sans); min-height: 40px; padding: 0 .9rem; border: 1px solid currentColor; border-radius: 4px; background: transparent; color: inherit; cursor: pointer; }
+    .copy:hover { background: rgba(42,23,9,.1); }
 
-    h2 { font-family: var(--font-serif); font-size: 1.35rem; font-weight: 600; margin: 2rem 0 0.7rem; }
-    h3 { font-size: 1rem; font-weight: 600; margin: 1.2rem 0 0.35rem; }
-    p { margin-bottom: 0.7rem; }
-    ol, ul { padding-left: 1.3rem; margin-bottom: 0.8rem; }
-    li { margin-bottom: 0.3rem; }
+    /* ── Sections ────────────────────────────────────────────── */
+    section { padding-top: 5.5rem; scroll-margin-top: 0; }
+    h2 { font-weight: 400; font-size: clamp(2rem, 4.4vw, 2.9rem); line-height: 1.08; letter-spacing: -.015em; text-wrap: balance; }
+    h2 + p { margin-top: .8rem; max-width: 36em; color: var(--muted); }
 
-    .client {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
-      padding: 1rem 1.15rem; margin-bottom: 0.9rem;
-    }
-    .client h3 { margin-top: 0; }
-    .client .note { font-size: 0.85rem; color: var(--muted); }
+    /* bundle: leaves threaded on one pair of cords */
+    .bundle { position: relative; margin-top: 2.6rem; display: grid; gap: 14px; --hole: 7%; --hole-bg: var(--cord); }
+    .bundle::before, .bundle::after { content: ''; position: absolute; z-index: 0; top: -1.6rem; bottom: -1.6rem; width: 5px; margin-left: -2.5px; background: repeating-linear-gradient(155deg, var(--cord) 0 4px, #7c2118 4px 7px); }
+    .bundle::before { left: var(--hole); }
+    .bundle::after  { left: calc(100% - var(--hole)); }
+    .bundle .leaf { z-index: 1; padding: 1.35rem calc(var(--hole) + 2.4rem); display: grid; grid-template-columns: 10.5rem 1fr; gap: .3rem 2rem; border-radius: 5px / 34%; }
+    .bundle .leaf::before, .bundle .leaf::after { width: 13px; height: 13px; margin: -6.5px; }
+    .bundle h3 { font-weight: 600; font-size: 1.12rem; line-height: 1.3; }
+    .bundle .src { font-size: 1rem; line-height: 1.35; color: #5d4218; }
+    .bundle blockquote { font-size: 1.28rem; line-height: 1.42; text-wrap: pretty; }
+    .after { margin-top: 3.2rem; max-width: 38em; }
 
-    pre {
-      position: relative; background: #2d2420; color: #f7efe6;
-      border-radius: 8px; padding: 0.85rem 0.95rem; overflow-x: auto;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 0.82rem; line-height: 1.5; margin: 0.5rem 0 0.7rem;
-    }
-    pre .copy {
-      position: absolute; top: 0.45rem; right: 0.45rem;
-      background: rgba(255,255,255,0.12); color: #f7efe6;
-      border: 0; border-radius: 5px; font-size: 0.72rem;
-      padding: 0.2rem 0.5rem; cursor: pointer; font-family: var(--font-sans);
-    }
-    pre .copy:hover { background: rgba(255,255,255,0.22); }
+    /* ── Setup ───────────────────────────────────────────────── */
+    .setup { margin-top: 2.2rem; display: grid; grid-template-columns: 13rem 1fr; gap: 0 3.5rem; align-items: start; }
+    .tabs { display: flex; flex-direction: column; border-left: 1px solid var(--border); }
+    .tabs button { font: 500 1.02rem/1.3 var(--sans); text-align: left; min-height: 44px; padding: .5rem 1.1rem; border: 0; border-left: 4px solid transparent; margin-left: -1px; background: none; color: var(--muted); cursor: pointer; }
+    .tabs button:hover { color: var(--text); }
+    .tabs button[aria-selected=true] { color: var(--cord); border-left-color: var(--cord); }
+    .panel { min-width: 0; max-width: 42em; }
+    .panel + .panel { margin-top: 3rem; }
+    .js .panel + .panel { margin-top: 0; }
+    .js .setup:not(.ready) .panel ~ .panel { display: none; }
+    .panel h3 { font-weight: 600; font-size: 1.6rem; line-height: 1.2; margin-bottom: .8rem; }
+    .panel p { margin-bottom: 1rem; }
+    .panel ol { padding-left: 1.4em; margin-bottom: 1.2rem; }
+    .panel li { margin-bottom: .45rem; padding-left: .3em; }
+    .panel li::marker { color: var(--cord); font-weight: 600; }
+    .panel .btn { background: var(--lacquer); color: #fff3d6; margin: .3rem 0 1.4rem; }
+    .panel .btn:hover { background: var(--lacquer-deep); }
+    .fine { color: var(--muted); font-size: 1.08rem; }
+    .panel code, .after code { font: .84em/1.5 var(--mono); overflow-wrap: anywhere; }
+    .code { position: relative; margin-bottom: 1.2rem; background: var(--lacquer-deep); color: #f6e6c6; border-radius: 4px; display: flex; align-items: flex-start; }
+    .code pre { flex: 1; min-width: 0; overflow-x: auto; padding: 1.05rem 1.2rem; }
+    .code pre code { font: .92rem/1.6 var(--mono); overflow-wrap: normal; }
+    .code .copy { margin: .5rem .5rem .5rem 0; border-color: rgba(246,230,198,.45); }
+    .code .copy:hover { background: rgba(255,255,255,.12); }
 
-    .tool-grid { display: grid; grid-template-columns: 1fr; gap: 0.7rem; }
-    @media (min-width: 720px) { .tool-grid { grid-template-columns: 1fr 1fr; } }
-    .tool {
-      background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
-      padding: 0.8rem 0.95rem;
-    }
-    .tool .name { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85rem; font-weight: 600; color: var(--accent); }
-    .tool .desc { font-size: 0.84rem; color: var(--text); margin-top: 0.25rem; }
-    .tool .args { font-size: 0.75rem; color: var(--muted); margin-top: 0.4rem; }
+    /* ── Questions ───────────────────────────────────────────── */
+    .asks { list-style: none; margin-top: 2rem; border-top: 1px solid var(--border); }
+    .asks li { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; padding: 1rem 0; border-bottom: 1px solid var(--border); font-size: clamp(1.25rem, 2.6vw, 1.6rem); line-height: 1.3; }
+    .asks .copy { flex: none; border-color: var(--border); color: var(--cord); }
 
-    .visual-steps {
-      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 0.75rem; margin: 0 0 2rem;
-    }
-    .visual-step {
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: 10px; padding: 0.85rem 0.75rem; text-align: center;
-    }
-    .visual-step svg {
-      width: 100%; max-width: 140px; height: auto; display: block;
-      margin: 0 auto 0.5rem; color: var(--accent);
-    }
-    .visual-step h3 { margin: 0 0 0.2rem; font-size: 0.85rem; }
-    .visual-step p { margin: 0; font-size: 0.76rem; color: var(--muted); }
-    @media (max-width: 640px) {
-      .visual-steps { grid-template-columns: 1fr; }
-      .visual-step { display: flex; align-items: center; gap: 0.75rem; text-align: left; }
-      .visual-step svg { width: 76px; flex-shrink: 0; margin: 0; }
-    }
+    /* ── Tools ───────────────────────────────────────────────── */
+    .tools { margin-top: 2.2rem; }
+    .tools > div { display: grid; grid-template-columns: 13rem 1fr; gap: 0 3.5rem; padding: 1.5rem 0; border-top: 1px solid var(--border); }
+    .tools h3 { font-weight: 600; font-size: 1.35rem; line-height: 1.3; }
+    .tools dl { display: grid; gap: 1rem; }
+    .tools dt { font-weight: 600; line-height: 1.35; }
+    .tools dt code { font: .8rem/1.4 var(--mono); color: var(--muted); font-weight: 400; margin-left: .6em; overflow-wrap: anywhere; }
+    .tools dd { color: var(--muted); max-width: 40em; }
 
-    .tip {
-      margin-top: 1.5rem; padding: 0.9rem 1.1rem;
-      background: var(--accent-light); border-radius: 8px; font-size: 0.88rem;
+    .notes { columns: 2; column-gap: 3.5rem; margin-top: 1.8rem; }
+    .notes div { break-inside: avoid; padding-bottom: 1.6rem; }
+    .notes h3 { font-weight: 600; font-size: 1.25rem; }
+
+    footer { margin-top: 5rem; background: var(--lacquer); padding: 2.2rem 0; }
+    footer .wrap { display: flex; flex-wrap: wrap; gap: .8rem 2rem; font: 500 1rem/1.4 var(--sans); }
+    footer a { color: var(--leaf-lit); text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+
+    @media (max-width: 760px) {
+      .bar nav a:not(:last-child) { display: none; }
+      .address { grid-template-columns: 1fr; justify-items: center; gap: .7rem; padding: 1.2rem 2.6rem; --hole: 18px; border-radius: 5px / 26%; }
+      .address code, .address .copy { grid-column: 1; margin: 0; padding-inline: .4rem; }
+      .address .copy { padding-inline: 1.2rem; }
+      .bundle { --hole: 17px; }
+      .bundle .leaf { grid-template-columns: 1fr; padding: 1.1rem 2.4rem; border-radius: 5px / 18%; }
+      .bundle blockquote { margin-top: .4rem; font-size: 1.2rem; }
+      .setup, .tools > div { grid-template-columns: 1fr; }
+      .tabs { flex-direction: row; flex-wrap: wrap; gap: .5rem; border: 0; margin-bottom: 1.8rem; }
+      .tabs button, .tabs button[aria-selected=true] { border: 1px solid var(--border); border-radius: 4px; margin: 0; padding: .4rem .9rem; }
+      .tabs button[aria-selected=true] { background: var(--lacquer); border-color: var(--lacquer); color: #fff3d6; }
+      .tools h3 { margin-bottom: .8rem; }
+      .tools dt code { display: block; margin: 0; }
+      .notes { columns: 1; }
+      section { padding-top: 4rem; }
     }
-    .footer-links { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid var(--border); font-size: 0.85rem; color: var(--muted); }
-    .footer-links a { margin-right: 1rem; }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
   </style>
+  <script>document.documentElement.classList.add('js');</script>
 
   {% include '_analytics.html' %}
 </head>
 
 <body>
-<a href="#main-content" class="skip-link" style="position:absolute;left:-9999px">Skip to content</a>
+<a href="#main" class="skip">Skip to content</a>
 
-<header class="topbar" role="banner">
-  <a href="{{ home_url }}" aria-label="Home">⌂ Home</a>
-  <span class="book-title">E-Piṭaka — MCP Server</span>
+<header class="cover">
+  <div class="wrap">
+    <div class="bar">
+      <a class="home" href="{{ home_url }}">E-Piṭaka</a>
+      <nav aria-label="On this page">
+        <a href="#questions">Questions to ask</a>
+        <a href="#tools">What it can do</a>
+        <a href="#setup">Set up your app</a>
+      </nav>
+    </div>
+
+    <h1>Let your AI assistant read the Tipiṭaka</h1>
+    <p class="lead">
+      Connect E-Piṭaka to Claude, ChatGPT, Gemini or another assistant. It can
+      then search the Pāli Canon, read passages with their translation and
+      commentary, and link you to the page each one came from.
+    </p>
+    <div class="actions">
+      <a class="btn" href="{{ install.claude }}" target="_blank" rel="noopener">Add to Claude</a>
+      <a class="alt" href="#setup">Set up another app</a>
+      <span>Free, with no account or key.</span>
+    </div>
+
+    <div class="leaf address">
+      <code id="mcp-endpoint">{{ endpoint }}</code>
+      <button class="copy" type="button" data-copy="{{ endpoint }}" aria-label="Copy the server address">Copy</button>
+    </div>
+  </div>
 </header>
 
-<nav class="breadcrumb" aria-label="Breadcrumb">
-  <a href="{{ home_url }}">Home</a>
-  <span aria-hidden="true">›</span>
-  <span>MCP Server</span>
-</nav>
+<main id="main" class="wrap">
 
-<main id="main-content">
-  <div class="page-header">
-    <h1>Connect E-Piṭaka to your AI assistant</h1>
-    <p>
-      E-Piṭaka runs a free, public       <strong>Model Context Protocol (MCP)</strong>
-      server. Add it to ChatGPT, Gemini, Claude, Cursor, VS Code or any MCP
-      client and ask deep questions about the Tipiṭaka. Your assistant can
-      search the Pāli Canon and its English translations, read whole passages,
-      look up Pāli words in the dictionary, and open the commentaries
-      (Aṭṭhakathā) and sub-commentaries (Ṭīkā) — with links back to
-      epitaka.org for every source. If it notices a translation mistake while
-      reading, it can submit a suggested correction for review; suggestions
-      never edit the live text directly.
-    </p>
-  </div>
+  <section aria-labelledby="h-returns">
+    <h2 id="h-returns">Ask about mindfulness of breathing, and it can open these</h2>
+    <p>Real text from the connector: a passage, its translation, the commentary on it, and the key word.</p>
+    <div class="bundle">
+      <article class="leaf">
+        <div><h3>Root text</h3><p class="src">Mahāsatipaṭṭhāna Sutta</p></div>
+        <blockquote lang="pi">So satova assasati, satova passasati.</blockquote>
+      </article>
+      <article class="leaf">
+        <div><h3>Translation</h3><p class="src">Dīgha Nikāya</p></div>
+        <blockquote>He, mindful, breathes in; mindful, he breathes out.</blockquote>
+      </article>
+      <article class="leaf">
+        <div><h3>Commentary</h3><p class="src">Mahāvagga-aṭṭhakathā</p></div>
+        <blockquote>Just as a man might tie a calf to a post, to train it, so should one tie one’s own mind firmly to the object of mindfulness.</blockquote>
+      </article>
+      <article class="leaf">
+        <div><h3>Dictionary</h3><p class="src" lang="pi">sati</p></div>
+        <blockquote>Mindfulness; presence; recollection; awareness. Feminine noun, from <i lang="pi">sarati</i>, to remember.</blockquote>
+      </article>
+    </div>
+    <p class="after"><a href="{{ site_url }}/en/book/D-ii?para=1348">Read this passage on E-Piṭaka</a></p>
+  </section>
 
-  <section class="endpoint-card" aria-label="Server endpoint">
-    <div class="label">Streamable HTTP endpoint — no API key needed</div>
-    <div class="endpoint-row">
-      <code class="endpoint" id="mcp-endpoint">{{ endpoint }}</code>
-      <span class="badge">read + submit</span>
-      <span class="badge">{{ tools|length }} tools</span>
+  <section id="setup" aria-labelledby="h-setup">
+    <h2 id="h-setup">Set up your app</h2>
+    <p>It takes a minute. You only need the address above.</p>
+
+    <div class="setup">
+      <div class="tabs" role="tablist" aria-label="Choose your app" aria-orientation="vertical" hidden></div>
+      <div class="panels">
+
+        <div class="panel" id="claude" data-tab="Claude">
+          <h3>Claude</h3>
+          <p>This opens Claude with the name and address filled in. Check them, then confirm. If no form appears, add it by hand.</p>
+          <a class="btn" href="{{ install.claude }}" target="_blank" rel="noopener">Add to Claude</a>
+          <p>To add it by hand:</p>
+          <ol>
+            <li>Open <a href="https://claude.ai/plugins" target="_blank" rel="noopener">Plugins</a> in the sidebar. In older layouts, open <strong>Customize</strong>, then <strong>Connectors</strong>.</li>
+            <li>Choose <strong>Add</strong>, then <strong>Add custom connector</strong>.</li>
+            <li>Paste <code>{{ endpoint }}</code>, name it E-Piṭaka, and add it. It needs no sign-in.</li>
+            <li>Start a chat, turn the connector on, and ask your question.</li>
+          </ol>
+          <p class="fine">The Free plan allows one custom connector. On a team plan, an owner usually adds it first.</p>
+        </div>
+
+        <div class="panel" id="claude-code" data-tab="Claude Code">
+          <h3>Claude Code</h3>
+          <p>Run this in your terminal:</p>
+          {{ code('claude mcp add --transport http epitaka ' ~ endpoint) }}
+        </div>
+
+        <div class="panel" id="chatgpt" data-tab="ChatGPT">
+          <h3>ChatGPT</h3>
+          <ol>
+            <li>On a computer, open <a href="https://chatgpt.com/plugins" target="_blank" rel="noopener">chatgpt.com/plugins</a>.</li>
+            <li>Choose the <strong>+</strong> button, then <strong>Add custom MCP server</strong>.</li>
+            <li>Name it E-Piṭaka, paste the address below as the server URL, and choose no authentication.</li>
+            <li>Choose <strong>Create as a plugin</strong>.</li>
+            <li>Start a new chat and ask, for example, “Use E-Piṭaka to explain dependent origination.”</li>
+          </ol>
+          {{ code(endpoint) }}
+          <p class="fine">Not every plan has this option. On a work or school plan, an admin may have to allow it.</p>
+        </div>
+
+        <div class="panel" id="gemini-app" data-tab="Gemini">
+          <h3>Gemini</h3>
+          <ol>
+            <li>On a computer, open <a href="https://gemini.google.com/customize/connectors" target="_blank" rel="noopener">Gemini’s connectors page</a>, or go to <strong>Settings</strong>, then <strong>Connected Apps</strong>.</li>
+            <li>Choose <strong>+ Custom</strong> or <strong>Add a custom app</strong>.</li>
+            <li>Paste the address below and follow the steps on screen.</li>
+          </ol>
+          {{ code(endpoint) }}
+          <p class="fine">Google offers this only to some accounts and countries. If you don’t see it, your account doesn’t have it yet.</p>
+        </div>
+
+        <div class="panel" id="gemini" data-tab="Gemini CLI">
+          <h3>Gemini CLI</h3>
+          <p>Run this in your terminal:</p>
+          {{ code('gemini mcp add --transport http --scope user epitaka ' ~ endpoint) }}
+          <p>Or add it to <code>~/.gemini/settings.json</code> and run <code>/mcp reload</code>:</p>
+          {{ code(json_servers % 'httpUrl') }}
+        </div>
+
+        <div class="panel" id="cursor" data-tab="Cursor">
+          <h3>Cursor</h3>
+          <a class="btn" href="{{ install.cursor }}" target="_blank" rel="noopener">Add to Cursor</a>
+          <p>Or add it to <code>~/.cursor/mcp.json</code>:</p>
+          {{ code(json_servers % 'url') }}
+        </div>
+
+        <div class="panel" id="vscode" data-tab="VS Code">
+          <h3>VS Code</h3>
+          <a class="btn" href="{{ install.vscode }}" target="_blank" rel="noopener">Add to VS Code</a>
+          <p>Or add it to <code>.vscode/mcp.json</code>:</p>
+          {{ code('{\n  "servers": {\n    "epitaka": {\n      "type": "http",\n      "url": "' ~ endpoint ~ '"\n    }\n  }\n}') }}
+        </div>
+
+        <div class="panel" id="other" data-tab="Other apps">
+          <h3>Other apps</h3>
+          <p>Any app that supports remote MCP servers will work, including Cline, Cherry Studio and LibreChat. Choose <strong>Streamable HTTP</strong>, paste the address, and leave authentication empty.</p>
+          {{ code(endpoint) }}
+          <p>For Antigravity, add this to <code>~/.gemini/config/mcp_config.json</code>:</p>
+          {{ code(json_servers % 'serverUrl') }}
+        </div>
+
+      </div>
     </div>
   </section>
 
-  <h2>Set up in your AI app</h2>
+  <section id="questions" aria-labelledby="h-q">
+    <h2 id="h-q">Questions to start with</h2>
+    <ul class="asks">
+      {% for q in questions %}
+      <li><span>{{ q }}</span><button class="copy" type="button" data-copy="{{ q }}" aria-label="Copy: {{ q }}">Copy</button></li>
+      {% endfor %}
+    </ul>
+  </section>
 
-  <div class="visual-steps" aria-label="Three-step setup overview">
-    <div class="visual-step">
-      <svg viewBox="0 0 120 84" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <rect x="8" y="8" width="104" height="68" rx="8"/>
-        <path d="M8 24h104"/>
-        <circle cx="18" cy="16" r="1.6" fill="currentColor" stroke="none"/>
-        <circle cx="24" cy="16" r="1.6" fill="currentColor" stroke="none"/>
-        <circle cx="30" cy="16" r="1.6" fill="currentColor" stroke="none"/>
-        <rect x="20" y="34" width="80" height="12" rx="4"/>
-        <path d="M28 40h28"/>
-        <circle cx="88" cy="40" r="4"/>
-        <rect x="20" y="52" width="80" height="12" rx="4" stroke-dasharray="3 4"/>
-        <path d="M28 58h22"/>
-      </svg>
+  <section id="tools" aria-labelledby="h-t">
+    <h2 id="h-t">What your assistant can do</h2>
+    <p>There are {{ tools|length }} tools. Your assistant picks the right ones, so you can ask in plain words.</p>
+    {% set by_name = {} %}
+    {% for t in tools %}{% set _ = by_name.update({t.name: t}) %}{% endfor %}
+    <div class="tools">
+      {% macro tool_row(t) %}
+        <div><dt>{{ t.title or t.name }} <code>{{ t.name }}</code></dt><dd>{{ plain.get(t.name, t.description) }}</dd></div>
+      {% endmacro %}
+      {% set shown = [] %}
+      {% for label, names in groups %}
       <div>
-        <h3>1. Open Connectors</h3>
-        <p>Settings → Connectors in ChatGPT, Claude or Gemini.</p>
+        <h3>{{ label }}</h3>
+        <dl>{% for n in names if n in by_name %}{{ tool_row(by_name[n]) }}{% set _ = shown.append(n) %}{% endfor %}</dl>
       </div>
+      {% endfor %}
+      {# a tool added later still appears, even before it is given a group #}
+      {% set rest = tools | rejectattr('name', 'in', shown) | list %}
+      {% if rest %}
+      <div><h3>More</h3><dl>{% for t in rest %}{{ tool_row(t) }}{% endfor %}</dl></div>
+      {% endif %}
     </div>
-    <div class="visual-step">
-      <svg viewBox="0 0 120 84" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <rect x="8" y="10" width="104" height="64" rx="8"/>
-        <path d="M20 26h44"/>
-        <rect x="20" y="36" width="80" height="14" rx="4"/>
-        <path d="M27 43h46"/>
-        <rect x="72" y="56" width="28" height="12" rx="6" fill="currentColor" stroke="none"/>
-        <path d="M79 62h14" stroke="#fff" stroke-width="2"/>
-      </svg>
+  </section>
+
+  <section aria-labelledby="h-n">
+    <h2 id="h-n">Good to know</h2>
+    <div class="notes">
       <div>
-        <h3>2. Paste the URL</h3>
-        <p>Add custom connector with <code>{{ endpoint }}</code> and no auth.</p>
+        <h3>Check the passage</h3>
+        <p>The translations are AI-assisted study aids, and assistants make mistakes too. Follow the link to the Pāli before you rely on an answer.</p>
       </div>
-    </div>
-    <div class="visual-step">
-      <svg viewBox="0 0 120 84" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M12 14h72a8 8 0 0 1 8 8v18a8 8 0 0 1-8 8H42l-12 10V48h-18a8 8 0 0 1-8-8V22a8 8 0 0 1 8-8Z"/>
-        <path d="M26 28h40M26 36h26"/>
-        <path d="M78 52h24a6 6 0 0 1 6 6v8a6 6 0 0 1-6 6H92l-8 6v-6h-6a6 6 0 0 1-6-6v-8a6 6 0 0 1 6-6Z" fill="currentColor" stroke="none" opacity=".18"/>
-        <path d="M84 62h16M84 68h10"/>
-      </svg>
       <div>
-        <h3>3. Ask a question</h3>
-        <p>Start a new chat and ask about the Tipiṭaka.</p>
+        <h3>Your conversation stays with your app</h3>
+        <p>We receive only the search words and passage numbers your assistant looks up. <a href="{{ site_url }}/privacy#mcp">Read the privacy policy</a></p>
+      </div>
+      <div>
+        <h3>Corrections are reviewed</h3>
+        <p>If your assistant finds a translation error, it can suggest a fix. A suggestion never changes the published text on its own.</p>
+      </div>
+      <div>
+        <h3>Something not working?</h3>
+        <p>Write to <a href="mailto:epitaka.org@gmail.com">epitaka.org@gmail.com</a> or <a href="https://github.com/dhammanana/epitaka.org/issues">open an issue on GitHub</a>.</p>
       </div>
     </div>
-  </div>
-
-  <section class="client">
-    <h3>ChatGPT (web / desktop / mobile)</h3>
-    <p class="note">ChatGPT can connect to remote MCP servers on paid plans. Workspace admins may need to allow custom connectors.</p>
-    <ol>
-      <li>Open <strong>Settings → Connectors</strong> (or <strong>Apps → Advanced settings</strong>).</li>
-      <li>Turn on <strong>Developer mode</strong>.</li>
-      <li>Choose <strong>Create custom connector</strong> (or <strong>Add connector</strong>).</li>
-      <li>Set the URL to <code>{{ endpoint }}</code> and leave authentication as <strong>None</strong>.</li>
-      <li>Start a new chat and ask, for example: “Using the epitaka tools, explain dependent origination with sutta citations.”</li>
-    </ol>
-    <pre><button class="copy" type="button" data-copy="{{ endpoint }}">Copy URL</button>URL: {{ endpoint }}
-Authentication: None
-Transport: Streamable HTTP</pre>
   </section>
-
-  <section class="client">
-    <h3>Gemini CLI</h3>
-    <pre><button class="copy" type="button" data-copy="gemini mcp add --transport http --scope user epitaka {{ endpoint }}">Copy</button>gemini mcp add --transport http --scope user epitaka {{ endpoint }}</pre>
-    <p class="note">Or add it to <code>~/.gemini/settings.json</code>, then run <code>/mcp reload</code>:</p>
-    <pre><button class="copy" type="button" data-copy='{
-  "mcpServers": {
-    "epitaka": {
-      "httpUrl": "{{ endpoint }}"
-    }
-  }
-}'>Copy</button>{
-  "mcpServers": {
-    "epitaka": {
-      "httpUrl": "{{ endpoint }}"
-    }
-  }
-}</pre>
-  </section>
-
-  <section class="client">
-    <h3>Claude (web, desktop, mobile)</h3>
-    <ol>
-      <li>Open <strong>Settings → Connectors</strong>.</li>
-      <li>Choose <strong>Add custom connector</strong>.</li>
-      <li>Set the URL to <code>{{ endpoint }}</code> and leave authentication as <strong>None</strong>.</li>
-      <li>Enable the connector in a chat, then ask your Tipiṭaka question.</li>
-    </ol>
-    <h3>Claude Code</h3>
-    <pre><button class="copy" type="button" data-copy="claude mcp add --transport http epitaka {{ endpoint }}">Copy</button>claude mcp add --transport http epitaka {{ endpoint }}</pre>
-  </section>
-
-  <section class="client">
-    <h3>Cursor</h3>
-    <p class="note">Add to <code>.cursor/mcp.json</code> (project) or <code>~/.cursor/mcp.json</code> (global), then restart Cursor.</p>
-    <pre><button class="copy" type="button" data-copy='{
-  "mcpServers": {
-    "epitaka": {
-      "url": "{{ endpoint }}"
-    }
-  }
-}'>Copy</button>{
-  "mcpServers": {
-    "epitaka": {
-      "url": "{{ endpoint }}"
-    }
-  }
-}</pre>
-  </section>
-
-  <section class="client">
-    <h3>VS Code</h3>
-    <p class="note">Add to <code>.vscode/mcp.json</code>, then reload the window.</p>
-    <pre><button class="copy" type="button" data-copy='{
-  "servers": {
-    "epitaka": {
-      "type": "http",
-      "url": "{{ endpoint }}"
-    }
-  }
-}'>Copy</button>{
-  "servers": {
-    "epitaka": {
-      "type": "http",
-      "url": "{{ endpoint }}"
-    }
-  }
-}</pre>
-  </section>
-
-  <section class="client">
-    <h3>Other MCP clients (Cline, Cherry Studio, LibreChat, Antigravity, …)</h3>
-    <p>
-      Use <strong>Streamable HTTP</strong> with the URL <code>{{ endpoint }}</code>
-      and no authentication header. For Antigravity, add
-      <code>{"mcpServers":{"epitaka":{"serverUrl":"{{ endpoint }}"}}}</code>
-      to <code>~/.gemini/config/mcp_config.json</code>.
-    </p>
-  </section>
-
-  <div class="tip">
-    <strong>Tips for deep questions:</strong> ask your assistant to use the
-    tools together — <code>search_sections</code> to find the right suttas,
-    <code>get_dictionary</code> for Pāli terms, <code>get_paragraph_content</code>
-    to read the full passage, and <code>get_commentaries</code> for the
-    Aṭṭhakathā and Ṭīkā explanation. Every result includes a link back to
-    epitaka.org. For long results, use the <code>offset</code> parameter (or
-    <code>para_start</code> for passages) and follow <code>has_more</code> /
-    <code>next_offset</code> instead of requesting everything at once. If the
-    assistant spots a translation mistake while reading, it can use
-    <code>submit_translation_suggestion</code> to queue a correction for
-    review.
-  </div>
-
-  <h2>Available tools</h2>
-  <div class="tool-grid">
-    {% for tool in tools %}
-    <article class="tool">
-      <div class="name">{{ tool.name }}</div>
-      <div class="desc">{{ tool.description }}</div>
-      <div class="args">
-        Parameters:
-        {% for key, prop in tool.inputSchema.properties.items() %}
-          <code>{{ key }}</code>{% if not loop.last %}, {% endif %}
-        {% endfor %}
-      </div>
-    </article>
-    {% endfor %}
-  </div>
-
-  <div class="footer-links">
-    <a href="{{ home_url }}">Home</a>
-    <a href="{{ base_url }}/en/canon">Full canon index</a>
-    <a href="{{ base_url }}/about">About</a>
-    <a href="{{ base_url }}/privacy">Privacy policy</a>
-    <a href="{{ endpoint }}" rel="nofollow">MCP endpoint</a>
-  </div>
 </main>
 
+<footer>
+  <nav class="wrap" aria-label="Site">
+    <a href="{{ home_url }}">Read the Tipiṭaka</a>
+    <a href="{{ base_url }}/en/canon">All books</a>
+    <a href="{{ base_url }}/about">About the translation</a>
+    <a href="{{ base_url }}/privacy">Privacy</a>
+    <a href="https://github.com/dhammanana/epitaka.org">Source code</a>
+  </nav>
+</footer>
+<div class="sr" role="status" id="live"></div>
+
 <script>
-  document.querySelectorAll('pre .copy').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      var text = btn.getAttribute('data-copy') || '';
-      if (!text) return;
-      navigator.clipboard.writeText(text).then(function () {
-        var old = btn.textContent;
-        btn.textContent = 'Copied';
-        setTimeout(function () { btn.textContent = old; }, 1200);
-      });
-    });
+(function () {
+  // ── Copy buttons ──
+  var live = document.getElementById('live');
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('.copy');
+    if (!b) return;
+    function say(t) {
+      b.textContent = t; live.textContent = t;
+      setTimeout(function () { b.textContent = 'Copy'; live.textContent = ''; }, 1600);
+    }
+    if (!navigator.clipboard) { say('Select and copy'); return; }
+    navigator.clipboard.writeText(b.dataset.copy).then(function () { say('Copied'); }, function () { say('Select and copy'); });
   });
+
+  // ── App tabs (without JavaScript every guide is simply listed) ──
+  var box = document.querySelector('.setup'), list = box.querySelector('.tabs');
+  var panels = [].slice.call(box.querySelectorAll('.panel'));
+  var tabs = panels.map(function (p) {
+    var t = document.createElement('button');
+    t.type = 'button'; t.id = 'tab-' + p.id; t.textContent = p.dataset.tab;
+    t.setAttribute('role', 'tab'); t.setAttribute('aria-controls', p.id);
+    p.setAttribute('role', 'tabpanel'); p.setAttribute('aria-labelledby', t.id);
+    list.appendChild(t);
+    return t;
+  });
+  function show(i, focus) {
+    tabs.forEach(function (t, n) {
+      t.setAttribute('aria-selected', n === i); t.tabIndex = n === i ? 0 : -1;
+      panels[n].hidden = n !== i;
+    });
+    if (focus) tabs[i].focus();
+  }
+  function fromHash() {
+    var i = panels.findIndex(function (p) { return '#' + p.id === location.hash; });
+    if (i >= 0) { show(i); box.scrollIntoView(); }
+    return i >= 0;
+  }
+  list.addEventListener('click', function (e) {
+    var i = tabs.indexOf(e.target);
+    if (i >= 0) { show(i); history.replaceState(null, '', '#' + panels[i].id); }
+  });
+  list.addEventListener('keydown', function (e) {
+    var i = tabs.indexOf(document.activeElement), n = tabs.length;
+    var to = { ArrowDown: i + 1, ArrowRight: i + 1, ArrowUp: i - 1, ArrowLeft: i - 1, Home: 0, End: n - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault(); show((to + n) % n, true);
+  });
+  list.hidden = false; box.classList.add('ready');
+  show(0); fromHash();
+  window.addEventListener('hashchange', fromHash);
+})();
 </script>
 </body>
 </html>

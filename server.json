@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.dhammanana/epitaka",
+  "title": "E-Piṭaka",
+  "description": "Search and read the Pāli Canon (Tipiṭaka) with translations, commentaries and a dictionary.",
+  "version": "1.1.0",
+  "websiteUrl": "https://epitaka.org/mcp",
+  "repository": {
+    "url": "https://github.com/dhammanana/epitaka.org",
+    "source": "github"
+  },
+  "icons": [
+    { "src": "https://epitaka.org/static/icon.png", "mimeType": "image/png", "sizes": ["512x512"] }
+  ],
+  "remotes": [
+    { "type": "streamable-http", "url": "https://epitaka.org/mcp" }
+  ]
+}

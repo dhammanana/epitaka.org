@@ -9,8 +9,10 @@ guide instead of the JSON-RPC endpoint (detected by ``Accept: text/html``).
 """
 from __future__ import annotations
 
+import base64
 import json
 import uuid
+from urllib.parse import quote, urlencode
 
 from flask import Blueprint, Response, jsonify, render_template, request
 
@@ -23,7 +25,8 @@ bp = Blueprint("mcp", __name__)
 PROTOCOL_VERSION = "2025-06-18"
 SUPPORTED_VERSIONS = {"2024-11-05", "2025-03-26", "2025-06-18"}
 SERVER_NAME = "epitaka"
-SERVER_VERSION = "1.0.0"
+SERVER_TITLE = "E-Piṭaka"
+SERVER_VERSION = "1.1.0"  # keep in step with /server.json
 MAX_BODY_BYTES = 256 * 1024
 SERVER_INSTRUCTIONS = (
     "Use the read tools to browse the Tipitaka, its translations, dictionary "
@@ -69,6 +72,32 @@ def _rpc_error(msg_id, code: int, message: str) -> dict:
     }
 
 
+def _install_links(endpoint: str) -> dict:
+    """One-click install URLs for the clients that support them."""
+    cursor_config = base64.b64encode(
+        json.dumps({"url": endpoint}).encode("utf-8")
+    ).decode("ascii")
+    vscode_config = json.dumps(
+        {"name": SERVER_NAME, "type": "http", "url": endpoint},
+        separators=(",", ":"),
+    )
+    return {
+        # https://claude.com/docs/connectors/building/directory-vs-custom
+        "claude": "https://claude.ai/customize/connectors?" + urlencode({
+            "modal": "add-custom-connector",
+            "connectorName": SERVER_TITLE,
+            "connectorUrl": endpoint,
+        }),
+        # https://cursor.com/docs/mcp/install-links
+        "cursor": "https://cursor.com/en/install-mcp?" + urlencode({
+            "name": SERVER_NAME,
+            "config": cursor_config,
+        }),
+        "vscode": "https://vscode.dev/redirect?url="
+        + quote("vscode:mcp/install?" + quote(vscode_config, safe=""), safe=""),
+    }
+
+
 def _new_session_id() -> str:
     return str(uuid.uuid4())
 
@@ -107,7 +136,16 @@ def _dispatch(msg: dict) -> tuple[dict | None, dict]:
                         "capabilities": {"tools": {"listChanged": False}},
                         "serverInfo": {
                             "name": SERVER_NAME,
+                            "title": SERVER_TITLE,
                             "version": SERVER_VERSION,
+                            "websiteUrl": seo.absolute("/mcp"),
+                            "icons": [
+                                {
+                                    "src": seo.absolute("/static/icon.png"),
+                                    "mimeType": "image/png",
+                                    "sizes": ["512x512"],
+                                }
+                            ],
                         },
                         "instructions": SERVER_INSTRUCTIONS,
                     },
@@ -195,19 +233,25 @@ def mcp_endpoint():
     if request.method == "GET":
         accept = request.headers.get("Accept", "")
         if "text/html" in accept:
+            endpoint = seo.absolute("/mcp")
             html = render_template(
                 "mcp.html",
                 base_url=seo.site_base(),
                 site_url=seo.site_base(),
                 home_url=seo.absolute("/en/"),
                 page_url=seo.absolute("/mcp"),
-                endpoint=seo.absolute("/mcp"),
+                endpoint=endpoint,
+                install=_install_links(endpoint),
                 tools=TOOLS,
                 lang="en",
                 v=get_asset_version(),
             )
             response = Response(html, mimetype="text/html")
-            response.headers["Cache-Control"] = "public, max-age=600"
+            # The same URL answers browsers (HTML) and MCP clients (405/JSON).
+            # Cloudflare ignores Vary: Accept, so a shared cache would hand
+            # this page to MCP clients that open a GET stream. Keep it private.
+            response.headers["Cache-Control"] = "private, no-store"
+            response.headers["Vary"] = "Accept"
             return response
         # Streamable HTTP servers that do not open a GET SSE stream must
         # answer 405; clients then use POST only.

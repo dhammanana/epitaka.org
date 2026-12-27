@@ -436,6 +436,39 @@ TOOLS: list[dict] = [
     },
 ]
 
+# Human-readable titles and safety hints. The Claude and ChatGPT directories
+# require both on every tool: clients use readOnlyHint to decide whether a call
+# can run without asking the user first.
+_TOOL_TITLES = {
+    "search_tipitaka": "Search the Tipiṭaka",
+    "search_tipitaka_batch": "Search several terms at once",
+    "search_by_category": "Search within a Piṭaka or Nikāya",
+    "search_sections": "Find suttas by topic",
+    "get_section": "Browse a section",
+    "get_dictionary": "Look up a Pāli word",
+    "get_dictionary_batch": "Look up several Pāli words",
+    "get_headings": "Show a book's contents",
+    "get_books": "List the books",
+    "get_paragraph_content": "Read a passage",
+    "get_paragraph_content_batch": "Read several passages",
+    "get_commentaries": "Open the commentaries",
+    "submit_translation_suggestion": "Suggest a translation correction",
+}
+_WRITE_TOOLS = frozenset({"submit_translation_suggestion"})
+
+for _tool in TOOLS:
+    _is_write = _tool["name"] in _WRITE_TOOLS
+    _tool["title"] = _TOOL_TITLES[_tool["name"]]
+    _tool["annotations"] = {
+        "title": _tool["title"],
+        "readOnlyHint": not _is_write,
+        # The one write tool only adds a row to a review queue; it never
+        # changes or deletes anything, and duplicates are collapsed.
+        "destructiveHint": False,
+        "idempotentHint": True,
+        "openWorldHint": False,
+    }
+
 
 # ══════════════════════════════════════════════════════════════════════════
 # Helpers
@@ -1578,6 +1611,12 @@ def tool_search_sections(args: dict):
     return out
 
 
+def _unknown_book(book_id: str) -> ToolError:
+    return ToolError(
+        f"Unknown book_id: {book_id}. Use get_books to find the correct book_id."
+    )
+
+
 def tool_get_section(args: dict):
     book_id = str(args.get("book_id") or "").strip()
     para_start = _parse_int(args.get("para_start"), 0)
@@ -1593,11 +1632,12 @@ def tool_get_section(args: dict):
         headings = _get_headings(conn, book_id)
         heading = headings["by_id"].get(para_start)
         if heading is None:
-            return {
-                "book_id": book_id,
-                "para_start": para_start,
-                "error": "Section not found. Try search_sections first.",
-            }
+            if not headings["list"] and book_id not in hierarchy:
+                raise _unknown_book(book_id)
+            raise ToolError(
+                f"No section starts at paragraph {para_start} of {book_id}. "
+                "Use search_sections or get_headings to find a para_start."
+            )
         max_para = _max_para(conn, book_id)
         level, para_end = _heading_span(headings, para_start, max_para)
         chain, _ids = _chain_for(headings, para_start)
@@ -2038,6 +2078,8 @@ def tool_get_headings(args: dict):
     with get_db() as conn:
         headings = _get_headings(conn, book_id)
     total = len(headings["list"])
+    if not total and book_id not in hierarchy:
+        raise _unknown_book(book_id)
     items = headings["list"][offset:offset + limit] if paginated else headings["list"]
     rows = []
     for h in items:
@@ -2169,6 +2211,8 @@ def tool_get_paragraph_content(args: dict):
             "ORDER BY para_id ASC, line_id ASC",
             (book_id, para_start, para_end),
         ).fetchall()
+    if not rows and book_id not in hierarchy:
+        raise _unknown_book(book_id)
 
     trans: dict[tuple[int, int], str] = {}
     tdb = get_translation_db("en")
@@ -2244,8 +2288,9 @@ def tool_get_paragraph_content_batch(args: dict):
                 "para_start": rng.get("para_start"),
                 "para_end": rng.get("para_end"),
             })
-        except ToolError:
-            continue
+        except ToolError as exc:
+            # Report the bad range; the other ranges are still returned.
+            content = {"error": str(exc)}
         contents.append({
             "book_id": rng.get("book_id"),
             "para_start": rng.get("para_start"),
@@ -2316,7 +2361,7 @@ def tool_get_commentaries(args: dict):
     hierarchy = load_hierarchy()
     meta = hierarchy.get(mula_book_id)
     if meta is None:
-        raise ToolError(f"Unknown book_id: {mula_book_id}")
+        raise _unknown_book(mula_book_id)
 
     linked: list[tuple[str, str]] = []
     for key, type_name in (

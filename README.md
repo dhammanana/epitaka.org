@@ -58,6 +58,25 @@ The Pāli text follows the [VRI (Vipassana Research Institute)](https://tipitaka
 
 ---
 
+## 🔌 Use it in Claude, ChatGPT and other AI assistants
+
+E-Piṭaka runs a free, public [MCP](https://modelcontextprotocol.io) server. It lets an AI assistant search the Pāli Canon, read passages with their translation and commentary, and look up Pāli words. No account or API key is needed.
+
+```
+https://epitaka.org/mcp
+```
+
+| App | How to add it |
+|-----|---------------|
+| Claude | [Add to Claude](https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=E-Pi%E1%B9%ADaka&connectorUrl=https%3A%2F%2Fepitaka.org%2Fmcp) |
+| Claude Code | `claude mcp add --transport http epitaka https://epitaka.org/mcp` |
+| Gemini CLI | `gemini mcp add --transport http --scope user epitaka https://epitaka.org/mcp` |
+| ChatGPT, Cursor, VS Code, others | [Setup guide](https://epitaka.org/mcp) |
+
+The server has 13 tools: 12 read-only, and one that sends a translation correction to a human review queue. It uses Streamable HTTP; the code is in [`web_server/app/routes/mcp.py`](web_server/app/routes/mcp.py).
+
+---
+
 ## ✨ Features
 
 ### AI-Assisted Translation Pipeline

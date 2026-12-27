@@ -29,6 +29,14 @@ def _dev_mode() -> bool:
     return env in ('', 'development', 'dev')
 
 
+def _public_https(base: str) -> str:
+    """The live domain is HTTPS-only: never publish an http:// link to it.
+
+    Local servers (localhost, LAN addresses) are returned unchanged.
+    """
+    return re.sub(r'^http://((?:www\.)?epitaka\.org)(?=$|[:/])', r'https://\1', base)
+
+
 # Canonical site origin. Config.BASE_URL wins (set it in the server .env).
 # During local development (no BASE_URL) derive it from the current request so
 # every rendered link — outline, study guides, canonical URLs — stays on the
@@ -38,11 +46,13 @@ def _dev_mode() -> bool:
 def site_base() -> str:
     base = (Config.BASE_URL or '').strip().rstrip('/')
     if base:
-        return base
+        return _public_https(base)
     if _dev_mode():
         try:
             if has_request_context():
-                return f'{request.scheme}://{request.host}'.rstrip('/')
+                return _public_https(
+                    f'{request.scheme}://{request.host}'.rstrip('/')
+                )
         except Exception:
             pass
     return 'https://epitaka.org'
