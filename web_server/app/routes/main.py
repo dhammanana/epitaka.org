@@ -1107,6 +1107,21 @@ def book(lang, book_id, section_path=None):
         return redirect(Config.BASE_URL + "/" + Config.DEFAULT_LANG + "/")
 
     book_id = book_id.replace("_chunks", "")
+
+    # Links from the MCP server and the mobile app use ?para=<paragraph>
+    # instead of the section slug. Send them to the canonical section page
+    # and keep the paragraph in the fragment, so the reader opens that
+    # section and jumps to the passage (book.js reads #para_id).
+    if section_path is None:
+        para_q = request.args.get("para", type=int)
+        if para_q and para_q > 0:
+            with get_db() as conn:
+                slug = build_slug_map(conn, [(book_id, para_q)]).get(
+                    (book_id, para_q), ""
+                )
+            target = f"/{lang}/book/{book_id}" + (f"/{slug}" if slug else "")
+            return redirect(f"{Config.BASE_URL}{target}#{para_q}", code=302)
+
     script = pali_scripts_svc.render_script(lang)
 
     # Serve the cached render for identical URLs (crawlers hammer the same
