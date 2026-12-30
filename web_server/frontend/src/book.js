@@ -24,6 +24,11 @@ import { initAuthUI, showLoginDialog, showProfileDialog } from './auth/auth-ui.j
 import { initLibraryUI }            from './row_actions/library-ui.js';
 import { initAppBanner }            from './app-banner.js';
 import { initSidebar }              from './sidebar.js';
+import { initReaderNav }            from './reader-nav.js';
+import { initHitNav, hitQuery }     from './hit-nav.js';
+import { fold, queryTerms }         from './libs/util.js';
+import { initQuickSettings }        from './quick-settings.js';
+import './palette.js';
 
 import { auth, getIdToken }         from './auth/auth.js';
 
@@ -49,9 +54,7 @@ const sidebar = initSidebar({ bookId });
 // item para_id in REF_LINKS that is <= the sentence's para_id, and
 // update the M/A/Ṭ buttons accordingly.
 const refLinks = window.REF_LINKS || {};
-console.debug('[REF_LINKS] loaded:', Object.keys(refLinks).length, 'keys', refLinks);
 const sortedRefPids = Object.keys(refLinks).map(Number).sort((a, b) => a - b);
-console.debug('[REF_LINKS] sorted para_ids:', sortedRefPids);
 
 function findNearestRefParaId(sentenceParaId) {
   // Find the largest ref_links key that is <= sentenceParaId
@@ -83,7 +86,6 @@ const sentinelObserver = new IntersectionObserver(entries => {
   }
   if (bestParaId < Infinity) {
     const nearest = findNearestRefParaId(bestParaId);
-    console.debug('[sentinel] visible sentence para_id:', bestParaId, '→ nearest ref:', nearest);
     if (nearest > 0) {
       updateCrossRefLinks(nearest);
     }
@@ -176,6 +178,22 @@ function _moveBookLinksToEndOfPara() {
 // Settings modal
 // ════════════════════════════════════════════
 
+function openSettings() {
+  const s = loadSettings();
+  populateSettingsForm(s);
+  buildScriptOptions(document.getElementById('pali-script-select'), s.paliScript);
+  settingsModal.classList.add('show');
+}
+
+// Small panel for the everyday choices; its "More settings" opens the dialog.
+const quickSettings = initQuickSettings({
+  openFull: openSettings,
+  onApply: () => {
+    attachPaliClickListeners(document.getElementById('main-content'));
+    _moveBookLinksToEndOfPara();
+  },
+});
+
 settingsBtn.addEventListener('click', (e) => {
   e.stopPropagation();
   const isMobile = window.innerWidth < 768;
@@ -186,11 +204,7 @@ settingsBtn.addEventListener('click', (e) => {
     menu?.classList.toggle('open');
     settingsBtn.setAttribute('aria-expanded', !isOpen);
   } else {
-    // Open settings modal on desktop
-    const s = loadSettings();
-    populateSettingsForm(s);
-    buildScriptOptions(document.getElementById('pali-script-select'), s.paliScript);
-    settingsModal.classList.add('show');
+    quickSettings.toggle();
   }
 });
 settingsCancel.addEventListener('click', () => settingsModal.classList.remove('show'));
@@ -237,14 +251,11 @@ function _initTopbarMore() {
     settingsBtn.setAttribute('aria-expanded', 'false');
   }
 
-  // Settings item → open the settings modal
+  // Settings item → the reading settings panel
   menu.querySelector('.topbar-more__settings')?.addEventListener('click', (e) => {
     e.stopPropagation();
     closeMenu();
-    const s = loadSettings();
-    populateSettingsForm(s);
-    buildScriptOptions(document.getElementById('pali-script-select'), s.paliScript);
-    settingsModal.classList.add('show');
+    quickSettings.open();
   });
 
   // Auth / login item
@@ -299,9 +310,9 @@ function _initTopbarMore() {
     const btn = menu.querySelector('.topbar-more__auth');
     if (!btn) return;
     if (auth.loggedIn && profile) {
-      btn.textContent = '👤 ' + (profile.display_name || 'Profile');
+      btn.textContent = profile.display_name || 'Profile';
     } else {
-      btn.textContent = '👤 Login';
+      btn.textContent = 'Sign in';
     }
   }
   auth.onChange(_updateMobileAuth);
@@ -442,6 +453,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   initAppBanner();
   _initTopbarMore();
 
+  initReaderNav({ bookId, lang, sidebar, toggleSettings: quickSettings.toggle });
+  initHitNav();
   _initHistoryTracking();
   _fetchHeadingTranslations();
   _syncMobileRefLinks();
@@ -494,32 +507,39 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  function _highlightSearchTerm(paragraph, term) {
-    if (!paragraph || !term) return;
-    const needle = term.trim();
-    if (!needle) return;
-    const lowerNeedle = needle.toLocaleLowerCase();
+  // Marks every search term in the paragraph. Diacritics are ignored, as in
+  // the search itself: "nibbana" marks nibbānaṃ.
+  function _highlightSearchTerm(paragraph, query) {
+    const needles = queryTerms(query || '').map(fold).filter(Boolean);
+    if (!paragraph || !needles.length) return;
     const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
     const nodes = [];
     let node;
     while ((node = walker.nextNode())) {
-      if (node.parentElement?.closest('script, style, mark')) continue;
-      if (node.nodeValue.toLocaleLowerCase().includes(lowerNeedle)) nodes.push(node);
+      if (!node.parentElement?.closest('script, style, mark')) nodes.push(node);
     }
     nodes.forEach(textNode => {
       const text = textNode.nodeValue;
-      const lower = text.toLocaleLowerCase();
+      const folded = fold(text);
       const frag = document.createDocumentFragment();
       let from = 0;
-      let index;
-      while ((index = lower.indexOf(lowerNeedle, from)) !== -1) {
-        frag.append(text.slice(from, index));
+      for (;;) {
+        // The next occurrence of any term (the longest one on a tie).
+        let index = -1, len = 0;
+        for (const n of needles) {
+          const i = folded.indexOf(n, from);
+          if (i !== -1 && (index === -1 || i < index || (i === index && n.length > len))) {
+            index = i; len = n.length;
+          }
+        }
+        if (index === -1) break;
         const mark = document.createElement('mark');
         mark.className = 'jump-search-term';
-        mark.textContent = text.slice(index, index + needle.length);
-        frag.append(mark);
-        from = index + needle.length;
+        mark.textContent = text.slice(index, index + len);
+        frag.append(text.slice(from, index), mark);
+        from = index + len;
       }
+      if (!from) return;
       frag.append(text.slice(from));
       textNode.replaceWith(frag);
     });
@@ -668,13 +688,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (target) {
       event.preventDefault();
       history.pushState(null, '', url.hash);
-      _scrollToEl(target, url.searchParams.get('q') || '');
+      window.dispatchEvent(new Event('epitaka:jump'));
+      _scrollToEl(target, url.searchParams.get('q') || hitQuery());
     }
   });
 
   // ── Deep-link: read hash fragment #para_id-line_id and scroll ──
   const hash = window.location.hash.replace(/^#/, '');
-  const jumpSearchTerm = new URLSearchParams(window.location.search).get('q') || '';
+  const jumpSearchTerm = new URLSearchParams(window.location.search).get('q') || hitQuery();
   if (hash) {
     const parts = hash.split('-');
     const paraId = parseInt(parts[0]);

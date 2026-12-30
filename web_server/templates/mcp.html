@@ -239,6 +239,8 @@
   </style>
   <script>document.documentElement.classList.add('js');</script>
 
+  {% include '_theme_boot.html' %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/ui.css') }}?v={{ v }}">
   {% include '_analytics.html' %}
 </head>
 
@@ -507,5 +509,6 @@
   window.addEventListener('hashchange', fromHash);
 })();
 </script>
+<script type="module" src="{{ url_for('static', filename='js/shell.bundle.js') }}?v={{ v }}"></script>
 </body>
 </html>

@@ -189,3 +189,16 @@ def display_book_name(book_id, lang, pali_name=None):
     if not name:
         name = seo.english_book_name(book_id)
     return name or pali_name or book_id
+
+
+def library_name(book_id, info, names):
+    """Label for a book inside the library / search palette.
+
+    The first volume of a nikāya is translated with the nikāya's own title
+    (D-i → "Dīgha Nikāya"), which reads as the whole collection next to its
+    siblings. Use the Pāli volume name there.
+    """
+    name = names.get(book_id)
+    if not name or name in (info.get('sub_nikaya'), info.get('nikaya')):
+        return info.get('book_name') or book_id
+    return name

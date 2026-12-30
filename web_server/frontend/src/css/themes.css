@@ -1,0 +1,84 @@
+/* Theme tokens (dark, sepia) and reader fonts. book.css and ui.css both import this file: the content
+   pages load ui.css without book.css. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg:           #1b1714;
+  --surface:      #27211d;
+  --border:       #4a3d33;
+  --border-light: #3a2f27;
+  --accent:       #d0a06f;
+  --on-accent: #1b1714;
+  --accent-light: #3b2d24;
+  --pali-color:   #f0c79d;
+  --trans-color:  #a9c7e6;
+  --text:         #eee6de;
+  --text-secondary: #d4ccc3;
+  --muted:        #b5a497;
+  --text-muted:   #b5a497;
+  --muted2:        #9eb8df;
+  --control-bg:    #332a24;
+  --ref-mula:      #e3bd7d;
+  --ref-attha:     #86cfa0;
+  --ref-tika:      #b8aaee;
+  --ref-border:    #6b5540;
+  --danger-color:  #f28b82;
+  --card-bg:       #27211d;
+  --card-bg-alt:   #201b17;
+  --group-bg:      #2e2620;
+  --group-bg-hover:#3a2f27;
+  --hover-bg:      #3b2d24;
+  --mark-light:    #4a3a1e;
+  --mark-bg:       #6b5a2a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme="system"] {
+    color-scheme: dark;
+    --bg: #1b1714;
+    --surface: #27211d;
+    --border: #4a3d33;
+    --border-light: #3a2f27;
+    --accent: #d0a06f;
+    --on-accent: #1b1714;
+    --accent-light: #3b2d24;
+    --pali-color: #f0c79d;
+    --trans-color: #a9c7e6;
+    --text: #eee6de;
+    --text-secondary: #d4ccc3;
+    --muted: #b5a497;
+    --text-muted: #b5a497;
+    --muted2: #9eb8df;
+    --control-bg: #332a24;
+    --ref-mula: #e3bd7d;
+    --ref-attha: #86cfa0;
+    --ref-tika: #b8aaee;
+    --ref-border: #6b5540;
+    --card-bg: #27211d;
+    --card-bg-alt: #201b17;
+    --group-bg: #2e2620;
+    --group-bg-hover: #3a2f27;
+    --hover-bg: #3b2d24;
+    --mark-light: #4a3a1e;
+    --mark-bg: #6b5a2a;
+  }
+}
+
+:root[data-theme="sepia"] {
+  color-scheme: light;
+  --bg:           #f1e6cf;
+  --surface:      #f8f0de;
+  --border:       #dccba8;
+  --accent:       #7d4e2b;
+  --accent-light: #eaddbf;
+  --text:         #3b2c1c;
+  --muted:        #6f5d46;
+  --control-bg:   #f8f0de;
+  --card-bg:      #f8f0de;
+}
+
+/* Reader font (Settings). No attribute = the site's own pairing. The script
+   fonts after the first name cover the translations written in them. */
+:root[data-font="noto"]    { --reader-font: 'roman', 'sinhala', 'devanagari', 'myanmar', 'khmer', 'bengali', serif; }
+:root[data-font="crimson"] { --reader-font: 'Crimson Pro', 'roman', 'sinhala', 'devanagari', 'myanmar', 'khmer', 'bengali', serif; }
+:root[data-font="sans"]    { --reader-font: 'DM Sans', system-ui, sans-serif; }
+:root[data-font="system"]  { --reader-font: system-ui, sans-serif; }

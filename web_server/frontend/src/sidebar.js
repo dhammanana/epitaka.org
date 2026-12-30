@@ -23,14 +23,17 @@
  *     can click through results one after another.
  */
 
-import './css/sidebar.css';
 import {
   HomeDialogSearch,
   buildSearchHeaderHTML,
   SEARCH_TYPES,
 } from './home-dialog/home-dialog-search.js';
 import { installPaliInput, removeDiacritics } from './libs/pali_typing.js';
-import { initDictionary } from './dictionary.js';
+import { initDictionary, lookupWord } from './dictionary.js';
+import { icon } from './libs/icons.js';
+import { canonEntries } from './libs/util.js';
+import { addShortcuts } from './shortcuts.js';
+import { setPaletteHooks } from './palette.js';
 import {
   saveSidebarSearchState,
   loadSidebarSearchState,
@@ -51,15 +54,18 @@ const PANEL_TITLES = {
   outline: 'Outline', dict: 'Dictionary',
 };
 const PANEL_ICONS = {
-  library: '📚', search: '🔍', toc: '☰', outline: '📋', dict: '📖',
+  library: icon('library', 20), search: icon('search', 20), toc: icon('list', 20),
+  outline: icon('outline', 20), dict: icon('dict', 20),
 };
 const ACTIVITY_ICONS = [
-  { panel: 'library', icon: '📚', label: 'Library' },
-  { panel: 'search',  icon: '🔍', label: 'Search' },
-  { panel: 'toc',     icon: '☰',  label: 'Table of contents' },
-  { panel: 'outline', icon: '📋', label: 'Outline' },
-  { panel: 'dict',    icon: '📖', label: 'Dictionary' },
+  { panel: 'library', label: 'Library', key: 'l' },
+  { panel: 'search',  label: 'Search' },
+  { panel: 'toc',     label: 'Table of contents', key: 'c' },
+  { panel: 'outline', label: 'Outline', key: 'o' },
+  { panel: 'dict',    label: 'Dictionary', key: 'd' },
 ];
+// Without an open book (home, search page) there are no contents to show.
+const BOOK_PANELS = ['toc', 'outline'];
 
 // Search type restored from a persisted search. Kept in module scope so both
 // buildDom (header markup) and initAsync (search module instance) use it.
@@ -104,6 +110,14 @@ export function initSidebar({ bookId = '' } = {}) {
   bindKeyboard();
   bindToc();
   initResize();
+  setPaletteHooks({
+    openPanel,
+    lookup: word => { openPanel('dict'); lookupWord(word); },
+  });
+  addShortcuts('Panels', [
+    { keys: ['l'], label: 'Library', run: () => toggle('library') },
+    { keys: ['d'], label: 'Dictionary', run: () => toggle('dict') },
+  ]);
 
   // Load the library menu + search in the background, then restore any
   // persisted search state (e.g. after clicking a search result).
@@ -112,8 +126,15 @@ export function initSidebar({ bookId = '' } = {}) {
   return api;
 }
 
+/** Open a panel, or close the drawer when that panel is already showing. */
+function toggle(name) {
+  if (activePanel === name && drawerEl.classList.contains('open')) close();
+  else openPanel(name);
+}
+
 const api = {
   openPanel,
+  toggle,
   close,
   isOpen: () => drawerEl.classList.contains('open'),
 };
@@ -128,9 +149,9 @@ function buildDom() {
 
   rootEl.innerHTML = `
     <nav id="sb-activity" aria-label="Sidebar">
-      ${ACTIVITY_ICONS.map(b => `
+      ${ACTIVITY_ICONS.filter(b => currentBookId || !BOOK_PANELS.includes(b.panel)).map(b => `
         <button type="button" class="sb-activity-btn" data-panel="${b.panel}"
-                aria-label="${b.label}" title="${b.label}">${b.icon}</button>
+                aria-label="${b.label}" title="${b.label}${b.key && (currentBookId || !BOOK_PANELS.includes(b.panel)) ? ` (${b.key})` : ''}">${PANEL_ICONS[b.panel]}</button>
       `).join('')}
     </nav>
 
@@ -139,13 +160,13 @@ function buildDom() {
         <span id="sb-panel-title">Library</span>
         <div class="sb-header-actions">
           <button type="button" id="sb-pin" aria-label="Pin sidebar open"
-                  title="Keep sidebar open" aria-pressed="false">📌</button>
-          <button type="button" id="sb-close" aria-label="Close sidebar">✕</button>
+                  title="Keep sidebar open" aria-pressed="false">${icon('pin', 16)}</button>
+          <button type="button" id="sb-close" aria-label="Close sidebar">${icon('close', 16)}</button>
         </div>
       </div>
 
       <div id="sb-tabs" role="tablist" aria-label="Sidebar panels">
-        ${PANELS.map(p => `
+        ${PANELS.filter(p => currentBookId || !BOOK_PANELS.includes(p)).map(p => `
           <button type="button" class="sb-tab" data-panel="${p}"
                   role="tab" aria-selected="false"
                   title="${PANEL_TITLES[p]}">${PANEL_ICONS[p]}</button>
@@ -172,7 +193,7 @@ function buildDom() {
       <div id="sb-panel-toc" class="sb-panel" role="tabpanel">
         <div class="sb-toc-head">
           <a id="sb-toc-outline" class="sb-outline-link"
-             href="${baseUrl}/en/book/${currentBookId}/outline">📋 Outline of this book</a>
+             href="${baseUrl}/en/book/${currentBookId}/outline">${icon('outline', 16)} Outline of this book</a>
           <input id="toc-search" type="search" placeholder="Filter headings…"
                  autocomplete="off" aria-label="Filter table of contents">
         </div>
@@ -301,16 +322,6 @@ function close() {
   hamburgerBtn?.setAttribute('aria-expanded', 'false');
   // Return focus to the trigger (a11y best practice).
   if (document.activeElement?.closest('#sb-root')) hamburgerBtn?.focus();
-}
-
-function toggleDict() {
-  // Dict is now a regular sidebar panel.
-  // Clicking the dict button when it's already open → close.
-  if (activePanel === 'dict' && drawerEl.classList.contains('open') && !isPinned()) {
-    close();
-  } else {
-    openPanel('dict');
-  }
 }
 
 function _showResults() {
@@ -605,7 +616,7 @@ function _renderNikayaDict(container, nikayaDict) {
   }
 
   // Sub-nikaya groups
-  for (const [subNikaya, books] of Object.entries(nikayaDict)) {
+  for (const [subNikaya, books] of canonEntries(nikayaDict)) {
     if (subNikaya === '') continue;
     const wrap = document.createElement('div');
     wrap.className = 'book-nikaya';
@@ -900,7 +911,7 @@ function renderOutlineTree(tree, groups) {
           s.rel = 'noopener noreferrer';
           s.title = item.study_title || 'Study guide';
           s.setAttribute('aria-label', 'Study guide');
-          s.textContent = '📖';
+          s.innerHTML = icon('book', 16);
           li.appendChild(s);
         }
         list.appendChild(li);

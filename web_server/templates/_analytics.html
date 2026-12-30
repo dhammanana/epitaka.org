@@ -19,15 +19,15 @@
   /* ── Consent banner ─────────────────────────────────────────── */
   .cc-overlay {
     position: fixed;
-    inset: 0;
-    background: rgba(20, 12, 6, 0.35);
-    backdrop-filter: blur(2px);
-    -webkit-backdrop-filter: blur(2px);
-    z-index: 900;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 700;
     display: flex;
     align-items: flex-end;
     justify-content: center;
     padding: 1rem;
+    pointer-events: none; /* the page behind stays usable */
     animation: cc-fade-in 0.3s ease both;
   }
   .cc-overlay.removing {
@@ -42,6 +42,7 @@
   }
 
   .cc-banner {
+    pointer-events: auto;
     background: var(--surface, #ffffff);
     border: 1px solid var(--border, #e8e0d5);
     border-radius: 14px 14px 0 0;
@@ -365,7 +366,7 @@
   var BANNER_HTML = [
     '<div class="cc-banner">',
     '  <div class="cc-body">',
-    '    <div class="cc-title">🍪 Privacy &amp; Cookies</div>',
+    '    <div class="cc-title">Privacy &amp; Cookies</div>',
     '    <div class="cc-text">',
     '      We use Cloudflare Web Analytics (cookieless) and Google Analytics',
     '      to understand how visitors use this site. Analytics is on by',
@@ -399,8 +400,7 @@
 
     var overlay = document.createElement('div');
     overlay.className = 'cc-overlay';
-    overlay.setAttribute('role', 'dialog');
-    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('role', 'region');
     overlay.setAttribute('aria-label', 'Cookie consent');
     overlay.innerHTML = BANNER_HTML;
     document.body.appendChild(overlay);
@@ -437,19 +437,11 @@
       settingsBtn.textContent = isOpen ? 'Hide settings' : 'Settings';
     });
 
-    // Clicking the backdrop or pressing Escape is treated as Reject.
-    overlay.addEventListener('click', function (event) {
-      if (event.target === overlay) applyChoice(false);
+    // Escape inside the banner is treated as Reject. Elsewhere on the page it
+    // belongs to the search palette, the sidebar and the dialogs.
+    overlay.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape') applyChoice(false);
     });
-
-    document.addEventListener('keydown', function (event) {
-      if (event.key === 'Escape' && document.body.contains(overlay)) {
-        applyChoice(false);
-      }
-    });
-
-    var acceptBtn = overlay.querySelector('#cc-accept');
-    if (acceptBtn) acceptBtn.focus();
   }
 
   // ── Boot ─────────────────────────────────────────────────────

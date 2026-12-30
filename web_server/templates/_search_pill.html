@@ -1,0 +1,5 @@
+{# Opens the search palette (frontend/src/palette.js). A plain link without JS. #}
+{% from '_icons.html' import icon %}
+<a class="search-pill" href="{{ base_url }}/{{ lang | default('en') }}/search" data-open-palette role="button" aria-label="Search">
+  {{ icon('search') }}<span class="search-pill-text">Search or go to a sutta</span><kbd data-mod-key></kbd>
+</a>

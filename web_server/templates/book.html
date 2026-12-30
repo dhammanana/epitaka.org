@@ -1,3 +1,4 @@
+{% from '_icons.html' import icon %}
 <!DOCTYPE html>
 <html lang="{{ lang }}">
 <head>
@@ -33,8 +34,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,400;0,600;1,400&family=DM+Sans:wght@400;500&family=Noto+Serif+Tamil:wght@400;700&family=Noto+Serif+KR:wght@400;700&display=swap" rel="stylesheet">
 
+  {% include '_theme_boot.html' %}
   <link rel="stylesheet" href="{{ url_for('static', filename='css/book.css') }}?v={{ v }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/sidebar.css') }}?v={{ v }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/ui.css') }}?v={{ v }}">
   <link rel="icon" type="image/x-icon" href="/favicon.ico">
   <link rel="icon" type="image/png" sizes="512x512" href="/static/icon.png">
   <link rel="apple-touch-icon" href="/static/icon.png">
@@ -64,15 +67,16 @@
   {% include '_analytics.html' %}
 </head>
 
-<body script="{{ script }}" data-server-script="{{ script }}">
+<body class="reader-page" script="{{ script }}" data-server-script="{{ script }}">
 
 <a href="#main-content" class="skip-link">Skip to content</a>
 
 <!-- TOP BAR -->
 <header id="topbar" role="banner">
-  <button id="toc-toggle-btn" class="topbar-btn icon-btn" aria-label="Open menu" title="Menu (library, search, contents)">☰</button>
-  <a href="{{ base_url }}/{{ lang }}/" class="topbar-btn icon-btn" aria-label="Home" title="Home page">⌂</a>
+  <button id="toc-toggle-btn" class="topbar-btn icon-btn" aria-label="Open menu" title="Library, contents and dictionary">{{ icon('menu', 20) }}</button>
+  <a href="{{ base_url }}/{{ lang }}/" class="brand" aria-label="Home" title="Home page"><img src="/static/icon.png" width="28" height="28" alt=""></a>
   <span class="book-title pali-text" lang="pi" data-pali-script="{{ script }}" title="{{ book_title }}">{{ display_name or book_title }}</span>
+  {% include '_search_pill.html' %}
   <div class="topbar-right">
 
     {# ── Language selector ── #}
@@ -106,7 +110,7 @@
     {% if bookref.mula_ref | length == 1 %}
       <a id="ref-mula-1"
          href="{{ base_url }}/{{ lang }}/book_ref/{{ bookref.mula_ref[0].book_id }}?ref={{ book_id }}"
-         class="topbar-btn ref-btn ref-btn--mula">M</a>
+         class="topbar-btn ref-btn ref-btn--mula" title="Mūla (m)">M</a>
     {% elif bookref.mula_ref | length > 1 %}
       <div class="ref-dropdown" id="ref-dropdown-mula">
         <button class="topbar-btn ref-btn ref-btn--mula ref-dropdown__toggle"
@@ -128,7 +132,7 @@
     {% if bookref.attha_ref | length == 1 %}
       <a id="ref-attha-1"
          href="{{ base_url }}/{{ lang }}/book_ref/{{ bookref.attha_ref[0].book_id }}?ref={{ book_id }}"
-         class="topbar-btn ref-btn ref-btn--attha">A</a>
+         class="topbar-btn ref-btn ref-btn--attha" title="Aṭṭhakathā (a)">A</a>
     {% elif bookref.attha_ref | length > 1 %}
       <div class="ref-dropdown" id="ref-dropdown-attha">
         <button class="topbar-btn ref-btn ref-btn--attha ref-dropdown__toggle"
@@ -150,7 +154,7 @@
     {% if bookref.tika_ref | length == 1 %}
       <a id="ref-tika-1"
          href="{{ base_url }}/{{ lang }}/book_ref/{{ bookref.tika_ref[0].book_id }}?ref={{ book_id }}"
-         class="topbar-btn ref-btn ref-btn--tika">Ṭ</a>
+         class="topbar-btn ref-btn ref-btn--tika" title="Ṭīkā (t)">Ṭ</a>
     {% elif bookref.tika_ref | length > 1 %}
       <div class="ref-dropdown" id="ref-dropdown-tika">
         <button class="topbar-btn ref-btn ref-btn--tika ref-dropdown__toggle"
@@ -170,7 +174,7 @@
 
     <div class="topbar-more" id="topbar-more">
       <button id="settings-btn" class="topbar-btn icon-btn topbar-more__toggle"
-              aria-haspopup="true" aria-expanded="false" title="More">⋯</button>
+              aria-haspopup="true" aria-expanded="false" aria-label="Settings" title="Settings (s)">{{ icon('gear', 20) }}</button>
       <ul class="topbar-more__menu" id="topbar-more-menu" role="menu">
         {# ── Ref buttons row: M, A, Ṭ ── #}
         {% if bookref.mula_ref | length > 0 or bookref.attha_ref | length > 0 or bookref.tika_ref | length > 0 %}
@@ -216,13 +220,16 @@
         <li role="none">
           <a href="{{ outline_url }}"
              class="topbar-more__item topbar-more__link"
-             role="menuitem" title="Outline of all sections with study guides">📋 Outline</a>
+             role="menuitem" title="Outline of all sections with study guides">Outline</a>
         </li>
         <li role="none">
-          <button class="topbar-more__item topbar-more__settings" role="menuitem">⚙ Settings</button>
+          <button class="topbar-more__item topbar-more__settings" role="menuitem">Settings</button>
+        </li>
+        <li role="none">
+          <button class="topbar-more__item" data-open-shortcuts role="menuitem">Keyboard shortcuts</button>
         </li>
         <li role="none" id="topbar-more-auth-item">
-          <button class="topbar-more__item topbar-more__auth" role="menuitem">👤 Login</button>
+          <button class="topbar-more__item topbar-more__auth" role="menuitem">Sign in</button>
         </li>
       </ul>
     </div>
@@ -267,7 +274,7 @@
 
   {# ── Visible link to the book's outline (SEO + reader navigation) ── #}
   <div class="book-outline-link">
-    <a href="{{ outline_url }}">📋 Outline of {{ english_name or book_title }} — every section with its study guide</a>
+    <a href="{{ outline_url }}">{{ icon('outline', 16) }} Outline of {{ english_name or book_title }} — every section with its study guide</a>
   </div>
 
   <article itemscope itemtype="https://schema.org/Book">
@@ -309,7 +316,7 @@
             <span class="section-heading-nissaya">{{ heading_nissaya | safe }}</span>
             {% endif %}
           </{{ htag }}>
-          <span class="chevron" aria-hidden="true">▶</span>
+          <span class="chevron" aria-hidden="true">›</span>
         </a>
       {% else %}
         {# ── Empty heading (no real content, e.g. parent-only) — not expandable but still a real heading for outline structure ── #}
@@ -391,7 +398,7 @@
                 <button type="button" class="study-icon"
                         data-section-id="{{ sentence.para_id }}"
                         aria-label="Open study guide"
-                        title="Open study guide">📖</button>
+                        title="Open study guide">{{ icon('book', 18) }}</button>
                 {% endif %}
             {% endif %}
           <div class="sentence-row" id="p-{{ sentence.para_id }}-l-{{ sentence.line_id }}">
@@ -447,185 +454,7 @@
   </article>
 </main>
 
-<!-- SETTINGS MODAL -->
-<div id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
-  <div class="modal-box">
-    <div class="modal-header">
-      {# Not a real heading (<div>) so Google doesn't index "Settings" as a
-         page heading — it's reader UI chrome, not content. #}
-      <div id="settings-title" class="modal-header-title">⚙️ Settings</div>
-      <button type="button" class="modal-close-x" id="settings-cancel" aria-label="Close">✕</button>
-    </div>
-
-    <form id="settings-form" novalidate>
-      <div class="modal-scroll">
-
-        <!-- ── DISPLAY ── -->
-        <div class="modal-section">
-          <div class="modal-section-title">Display</div>
-
-          <div class="modal-field">
-            <label class="field-label" for="theme-select">Theme</label>
-            <select id="theme-select" class="script-select">
-              <option value="system">System default</option>
-              <option value="light">Light</option>
-              <option value="dark">Dark</option>
-            </select>
-          </div>
-
-          <div class="modal-field">
-            <label class="field-label">Languages</label>
-            <div class="lang-check-group">
-              <label class="lang-chip-toggle"><input type="checkbox" id="cb-pali"        name="pali">        Pāli</label>
-              <label class="lang-chip-toggle"><input type="checkbox" id="cb-translation" name="translation"> Translation</label>
-              {% if nissaya_available %}
-              <label class="lang-chip-toggle" title="Show {{ nissaya_label }} translation">
-                <input type="checkbox" id="cb-nissaya" name="nissaya"> {{ nissaya_label }}
-              </label>
-              {% endif %}
-            </div>
-          </div>
-
-          <div class="modal-field">
-            <label class="field-label">Layout</label>
-            <div class="radio-group">
-              <label class="radio-label"><input type="radio" name="layout" value="stacked">    Stacked</label>
-              <label class="radio-label"><input type="radio" name="layout" value="sidebyside"> Side by side</label>
-            </div>
-          </div>
-
-          <div class="modal-field">
-            <label class="field-label">Grouping</label>
-            <div class="radio-group">
-              <label class="radio-label"><input type="radio" name="grouping" value="sentence">  ≡ By Sentence</label>
-              <label class="radio-label"><input type="radio" name="grouping" value="paragraph"> ¶ By Paragraph</label>
-            </div>
-          </div>
-
-          <div class="modal-field">
-            <label class="check-label">
-              <input type="checkbox" id="cb-load-attha" name="load_attha">
-              Show cross-book links
-            </label>
-          </div>
-
-          <div class="modal-field">
-            <label class="field-label" for="page-system-select">Page numbers</label>
-            <select id="page-system-select" class="script-select">
-              <option value="vri">VRI edition</option>
-              <option value="pts">PTS edition</option>
-              <option value="myanmar">Myanmar edition</option>
-              <option value="thai">Thai edition</option>
-              <option value="none">Hide</option>
-            </select>
-          </div>
-
-          <div class="modal-field">
-            <label class="field-label">
-              Font size &nbsp;<span id="font-size-label" style="color:var(--accent);font-weight:600;">16px</span>
-            </label>
-            <div class="font-size-row">
-              <span style="font-size:0.78rem;color:var(--muted);">A</span>
-              <input type="range" id="range-font-size" min="10" max="32" step="1" value="16"
-                     oninput="document.getElementById('font-size-label').textContent = this.value + 'px'">
-              <span style="font-size:1.18rem;color:var(--muted);">A</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- ── PĀLI SCRIPT ── -->
-        <div class="modal-section">
-          <div class="modal-section-title">Pāli Script</div>
-          <div class="modal-field">
-            <select id="pali-script-select" class="script-select"></select>
-          </div>
-        </div>
-
-        <!-- ── DICTIONARIES ── -->
-        <div class="modal-section">
-          <div class="modal-section-title">Dictionaries</div>
-          <p class="dict-settings-help">
-            Choose which dictionaries appear in word lookups. Drag a row or
-            use the arrows to reorder them.
-          </p>
-          <ul id="dictionary-settings-list" class="dict-settings-list"
-              aria-label="Dictionary order and visibility"></ul>
-        </div>
-
-        <!-- ── COLORS ── -->
-        <div class="modal-section">
-          <div class="modal-section-title">Colors</div>
-          <div class="color-row"><span>Pāli text</span>    <input type="color" id="color-pali" value="#7c2d12"></div>
-          <div class="color-row"><span>Translation</span>  <input type="color" id="color-trans"  value="#1e3a5f"></div>
-        </div>
-
-      </div>
-
-      <div class="modal-footer">
-        <button type="button" class="btn-credits" id="open-credits-btn">ℹ️ Credits</button>
-        <div class="modal-actions">
-          <button type="button" class="btn" id="settings-cancel-2">Cancel</button>
-          <button type="submit" class="btn btn-primary">Save</button>
-        </div>
-      </div>
-    </form>
-  </div>
-</div>
-
-<!-- CREDITS MODAL -->
-<div id="credits-modal" role="dialog" aria-modal="true" aria-label="Credits">
-  <div class="credits-box">
-    {# Not a real heading (<div>) so Google doesn't index it as a heading. #}
-    <div class="credits-box-title">📖 Credits &amp; Acknowledgements</div>
-
-    <div class="credit-item">
-      <span class="ci-icon">📜</span>
-      <span>Translation supported by Myanmar Nissaya texts, digitalized by
-        <a href="https://www.wikipali.cc/library/tipitaka/" target="_blank" rel="noopener">wikipali.cc</a>
-      </span>
-    </div>
-
-    <div class="credit-item">
-      <span class="ci-icon">🔤</span>
-      <span>Font &amp; Pāli converter script from
-        <a href="https://github.com/pathnirvana/" target="_blank" rel="noopener">github.com/pathnirvana</a>
-      </span>
-    </div>
-
-    <div class="credit-item">
-      <span class="ci-icon">📚</span>
-      <span>Digital Pāli Dictionary —
-        <a href="https://github.com/digitalpalidictionary/dpd-db" target="_blank" rel="noopener">github.com/digitalpalidictionary/dpd-db</a>
-      </span>
-    </div>
-
-    <div class="credit-item">
-      <span class="ci-icon">📋</span>
-      <span>Dictionary tables from TPR —
-        <a href="https://github.com/bksubhuti/tipitaka-pali-reader" target="_blank" rel="noopener">github.com/bksubhuti/tipitaka-pali-reader</a>
-      </span>
-    </div>
-
-    <div class="credit-item">
-      <span class="ci-icon"></span>
-      <span>Teachers and fellow monks at IIT  —
-        <a href="https://theravado.com" target="_blank" rel="noopener">theravado.com</a>
-      </span>
-    </div>
-    <div class="credit-item">
-      <span class="ci-icon">📋</span>
-      <span>Quảng An for his server donation and management</span>
-      <span>Various friends for their support and encouragement</span>
-    </div>
-    <div class="credit-item credit-about-link">
-      <a href="{{ base_url }}/about" class="about-credit-btn">
-        ℹ️ About the Translation
-      </a>
-    </div>
-
-    <button type="button" class="credits-close" id="close-credits-btn">Close</button>
-  </div>
-</div>
+{% include '_settings_modal.html' %}
 
 <script type="module" src="{{ url_for('static', filename='js/book.bundle.js') }}?v={{ v }}"></script>
 
@@ -895,7 +724,7 @@
       modal.innerHTML =
         '<div class="study-modal-box">' +
           '<div class="study-modal-header">' +
-            '<span class="study-modal-kicker">📖 Study guide</span>' +
+            '<span class="study-modal-kicker">Study guide</span>' +
             '<button type="button" class="modal-close-x" aria-label="Close">✕</button>' +
           '</div>' +
           '<div class="study-modal-body">' +

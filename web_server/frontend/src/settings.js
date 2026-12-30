@@ -56,6 +56,12 @@ export function getScriptForLang(lang) {
   return LANG_SCRIPT_MAP[lang] || Script.RO;
 }
 
+// Fonts for the text being read; the families are in css/themes.css.
+export const READER_FONTS = {
+  default: 'Default', noto: 'Noto Serif', crimson: 'Crimson', sans: 'DM Sans', system: 'System',
+};
+const THEMES = ['light', 'sepia', 'dark', 'system'];
+
 // ── Defaults ─────────────────────────────────────────
 export function defaultSettings() {
   return {
@@ -68,10 +74,11 @@ export function defaultSettings() {
     transColor:       '#1e3a5f',
     actionButtons:    'line',      // 'line' | 'para' | 'none'
     fontSize:         22,          // px – applied to #main-content
+    readerFont:       'default',   // key of READER_FONTS
     actionCollapse:   false,       // true = collapse row buttons into a single ⋯ menu
     load_attha:       true,
     pageSystem:       'vri',       // 'none' | 'vri' | 'pts' | 'myanmar' | 'thai'
-    theme:            'system',    // 'light' | 'dark' | 'system'
+    theme:            'system',    // 'light' | 'sepia' | 'dark' | 'system'
     scriptManuallySet: false,      // true = user explicitly chose a script in Settings
     dictionaryOrder:  [],          // source ids in display order (empty = server order)
     dictionaryEnabled: {},         // source id -> boolean (missing = server default)
@@ -108,6 +115,7 @@ export function saveSettings(settings) {
   const next = { ...settings };
   delete next.bgColor;
   localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  window.dispatchEvent(new Event('epitaka:settings'));
 }
 
 /**
@@ -129,47 +137,56 @@ export function onLanguageSelect(lang) {
 export function getThemePreference() {
   try {
     const value = localStorage.getItem(THEME_KEY);
-    return ['light', 'dark', 'system'].includes(value) ? value : 'system';
+    return THEMES.includes(value) ? value : 'system';
   } catch {
     return 'system';
   }
 }
 
 export function setThemePreference(theme) {
-  const value = ['light', 'dark', 'system'].includes(theme) ? theme : 'system';
+  const value = THEMES.includes(theme) ? theme : 'system';
   try { localStorage.setItem(THEME_KEY, value); } catch {}
   applyTheme(value);
+  window.dispatchEvent(new Event('epitaka:settings'));
 }
 
 export function applyTheme(theme = getThemePreference()) {
   const root = document.documentElement;
   root.dataset.theme = theme;
-  root.style.colorScheme = theme === 'system' ? 'light dark' : theme;
+  root.style.colorScheme = { system: 'light dark', sepia: 'light' }[theme] || theme;
+}
+
+// Colours the reader has not changed: the light defaults, lightened, would be
+// too dim on a dark page (same values as css/themes.css).
+const DARK_DEFAULTS = { paliColor: '#f0c79d', transColor: '#a9c7e6' };
+
+/** The colour actually shown for a chosen text colour in the current theme. */
+export function displayColor(key, color) {
+  if (!/^#[0-9a-f]{6}$/i.test(color)) return color;
+  const theme = document.documentElement.dataset.theme;
+  const isDark = theme === 'dark' ||
+    (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+  if (isDark && color.toLowerCase() === defaultSettings()[key]) return DARK_DEFAULTS[key];
+  const target = isDark ? 255 : 0;
+  const amount = isDark ? 0.45 : 0.25;
+  return '#' + color.slice(1).match(/../g).map(value => {
+    const channel = parseInt(value, 16);
+    return Math.round(channel + (target - channel) * amount).toString(16).padStart(2, '0');
+  }).join('');
 }
 
 // ── Apply settings to the DOM ─────────────────────────
 export function applySettings(s) {
   const root = document.documentElement;
   applyTheme(getThemePreference());
-  const theme = root.dataset.theme;
-  const isDark = theme === 'dark' ||
-    (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-  const lightenColor = color => {
-    if (!/^#[0-9a-f]{6}$/i.test(color)) return color;
-    const channels = color.slice(1).match(/../g).map(value => parseInt(value, 16));
-    const amount = isDark ? 0.45 : -0.25;
-    return '#' + channels.map(channel => {
-      const target = amount > 0 ? 255 : 0;
-      return Math.round(channel + (target - channel) * Math.abs(amount))
-        .toString(16).padStart(2, '0');
-    }).join('');
-  };
-  root.style.setProperty('--pali-color',    lightenColor(s.paliColor));
-  root.style.setProperty('--trans-color',   lightenColor(s.transColor));
+  root.dataset.font = READER_FONTS[s.readerFont] ? s.readerFont : 'default';
+  root.style.setProperty('--pali-color',  displayColor('paliColor', s.paliColor));
+  root.style.setProperty('--trans-color', displayColor('transColor', s.transColor));
 
   const fs = Math.min(Math.max(parseInt(s.fontSize) || 22, 10), 32);
+  // Text only. The root font-size stays fixed so menus, buttons and panels
+  // keep their size whatever the reader picks for the text.
   root.style.setProperty('--reader-font-size', `${fs}px`);
-  root.style.setProperty('font-size', `${fs}px`);
 
   document.querySelector('body').setAttribute('script', s.paliScript);
   document.body.setAttribute('data-ra-mode',     s.actionButtons  || 'line');
@@ -180,9 +197,10 @@ export function applySettings(s) {
   document.body.setAttribute('data-flow', (visibleCount <= 1 && !isParagraph) ? 'true' : 'false');
   document.body.setAttribute('data-grouping', isParagraph ? 'paragraph' : 'sentence');
 
-  // Language visibility
-  document.querySelectorAll('.pali-text').forEach(el => el.style.display = s.pali ? '' : 'none');
-  document.querySelectorAll('.translation-text').forEach(el => el.style.display = s.translation ? '' : 'none');
+  // Language visibility: the text being read. Titles, menus and headings use
+  // the same classes but stay, or there would be nothing left to navigate by.
+  _readingText('.pali-text').forEach(el => el.style.display = s.pali ? '' : 'none');
+  _readingText('.translation-text').forEach(el => el.style.display = s.translation ? '' : 'none');
 
   // Page number system visibility
   const pageSystem = s.pageSystem || 'vri';
@@ -194,6 +212,9 @@ export function applySettings(s) {
   applyLayout(s);
 }
 
+const _readingText = selector => document.querySelectorAll(
+  ['.sentence-row', '.para-group', '.s-line', '.s-prev-line'].map(p => `${p} ${selector}`).join(','));
+
 // ── Layout: sentence vs. paragraph grouping, stacked vs. side by side ──
 // Paragraph mode is built entirely in the browser from the existing
 // sentence rows, so the server keeps rendering one representation.
@@ -201,6 +222,7 @@ function applyLayout(s) {
   const bothLanguages = s.pali && s.translation;
   const isParagraph   = s.grouping === 'paragraph';
   const sideBySide    = s.layout === 'sidebyside' && bothLanguages;
+  document.body.classList.toggle('reader-wide', sideBySide);
 
   // Always rewind the previous per-row wrappers first: paragraph mode needs
   // the original direct children of each .sentence-row.
@@ -578,6 +600,8 @@ export function populateSettingsForm(s) {
   _setValue('color-pali',  s.paliColor);
   _setValue('color-trans', s.transColor);
 
+  _setValue('reader-font-select', s.readerFont || 'default');
+
   const sel = document.getElementById('pali-script-select');
   if (sel) sel.value = s.paliScript;
 
@@ -611,6 +635,7 @@ export function readSettingsForm() {
     paliColor:      _getValue('color-pali'),
     transColor:     _getValue('color-trans'),
     fontSize:       parseInt(document.getElementById('range-font-size')?.value) || 22,
+    readerFont:     _getValue('reader-font-select') || 'default',
     actionCollapse: _getChecked('cb-action-collapse'),
     load_attha:     _getChecked('cb-load-attha', true),
     pageSystem:     _getValue('page-system-select') || 'vri',

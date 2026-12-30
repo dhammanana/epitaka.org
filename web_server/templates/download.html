@@ -122,6 +122,8 @@
     .footer-links a { margin-right: 1rem; }
   </style>
 
+  {% include '_theme_boot.html' %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/ui.css') }}?v={{ v }}">
   {% include '_analytics.html' %}
 </head>
 
@@ -129,8 +131,9 @@
 <a href="#main-content" class="skip-link" style="position:absolute;left:-9999px">Skip to content</a>
 
 <header class="topbar" role="banner">
-  <a href="{{ home_url }}" aria-label="Home">⌂ Home</a>
+  <a href="{{ home_url }}" aria-label="Home">Home</a>
   <span class="book-title">E-Piṭaka — Tipiṭaka Downloads</span>
+  {% include '_search_pill.html' %}
 </header>
 
 <nav class="breadcrumb" aria-label="Breadcrumb">
@@ -181,5 +184,6 @@
     <a href="{{ base_url }}/privacy">Privacy policy</a>
   </div>
 </main>
+<script type="module" src="{{ url_for('static', filename='js/shell.bundle.js') }}?v={{ v }}"></script>
 </body>
 </html>

@@ -40,6 +40,7 @@ from ..services import book_names as book_names_svc
 from ..services import descriptions as descriptions_svc
 from ..services import pali_scripts as pali_scripts_svc
 from ..services import nissaya as nissaya_svc
+from ..services import jump as jump_svc
 from ..config import Config
 
 import os
@@ -187,9 +188,14 @@ def index(lang):
     hierarchy = load_hierarchy()
     lang_info = translations[lang]
     available = [translations[code] for code in sorted(translations.keys())]
+    names = book_names_svc.localized_book_names(lang)
 
     html = render_template(
         "index.html",
+        library=_home_library(
+            hierarchy, names, pali_scripts_svc.get_book_names(script)
+        ),
+        total_books=len(hierarchy),
         base_url=Config.BASE_URL,
         site_url=seo.site_base(),
         home_url=seo.absolute(f"/{lang}/"),
@@ -199,13 +205,76 @@ def index(lang):
         lang_info=lang_info,
         available_langs=available,
         seo_home=seo.home_l10n(lang, len(available)),
-        popular_books=seo.popular_books(
-            lang, book_names_svc.localized_book_names(lang)
-        ),
+        popular_books=seo.popular_books(lang, names),
         website_jsonld=seo.website_jsonld(lang, available),
     )
     _INDEX_PAGE_CACHE.set(cache_key, html)
     return html
+
+
+def _home_library(hierarchy, names, pali_names):
+    """Mūla books for the library grid on the home page, in canon order:
+    [{pitaka, groups: [{name, books: [(book_id, label)]}]}]."""
+    shelves = []
+    for nikaya, subs in organize_hierarchy(hierarchy).get("Mūla", {}).items():
+        shelves.append(
+            {
+                "pitaka": nikaya,
+                "groups": [
+                    {
+                        "name": sub,
+                        "books": [
+                            (
+                                b[0],
+                                pali_names.get(b[0], b[1])
+                                if names.get(b[0], sub) in (sub, nikaya)
+                                else names[b[0]],
+                            )
+                            for b in books
+                        ],
+                    }
+                    for sub, books in subs.items()
+                ],
+            }
+        )
+    return shelves
+
+
+# ── Search results page ────────────────────────────────────────────────────
+
+
+@bp.route("/<lang>/search")
+def search_page(lang):
+    """Shareable full-text search page (/en/search?q=…).
+
+    A static shell: the query stays in the URL and results are fetched from
+    /api/fts_search in the browser, so every query shares one cached render
+    and the query is never echoed into the HTML. noindex — result lists are
+    not content; the passages they link to are what should rank.
+    """
+    translations = Config.detect_translations()
+    if lang not in translations:
+        abort(404)
+    return render_template(
+        "search.html",
+        lang=lang,
+        lang_info=translations[lang],
+        available_langs=[translations[code] for code in sorted(translations)],
+        script=pali_scripts_svc.render_script(lang),
+        base_url=Config.BASE_URL,
+        site_url=seo.site_base(),
+        canonical_url=seo.absolute(f"/{lang}/search"),
+    )
+
+
+@bp.route("/api/jump")
+@rate_limit(120, 60)
+def api_jump():
+    """Search palette: resolve a reference, book name or heading title."""
+    query = request.args.get("q", "").strip()[:120]
+    lang = request.args.get("lang", "").strip().lower()
+    limit = max(1, min(request.args.get("limit", 12, type=int), 60))
+    return jsonify(jump_svc.resolve(query, lang, limit))
 
 
 # ── Translation editor console ────────────────────────────────────────────
@@ -1718,7 +1787,9 @@ def api_menu():
                     for i, item in enumerate(books):
                         books[i] = (
                             item[0],
-                            names.get(item[0]) or item[1],
+                            book_names_svc.library_name(
+                                item[0], hierarchy[item[0]], names
+                            ),
                         ) + tuple(item[2:])
 
     return jsonify(

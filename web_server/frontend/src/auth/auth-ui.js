@@ -10,6 +10,7 @@
  * All DOM is injected at runtime so book.html stays clean.
  */
 
+import { icon } from '../libs/icons.js';
 import { showLibraryDialog } from '../row_actions/library-ui.js';
 import '../css/auth.css';
 import {
@@ -31,7 +32,7 @@ function injectShell() {
     btn.innerHTML = `
       <span class="auth-avatar-inner">
         <img id="auth-avatar-img" src="" alt="" hidden>
-        <span id="auth-avatar-initials" aria-hidden="true">👤</span>
+        <span id="auth-avatar-initials" aria-hidden="true">${icon('user')}</span>
       </span>`;
     document.querySelector('.topbar-right')?.prepend(btn);
   }
@@ -42,7 +43,7 @@ function injectShell() {
 <div id="auth-login-dialog" class="auth-backdrop" aria-modal="true" role="dialog" aria-labelledby="auth-login-title">
   <div class="auth-dialog auth-login-box">
     <button class="auth-dialog-close" data-close="auth-login-dialog" aria-label="Close">✕</button>
-    <div class="auth-brand">📖</div>
+    <div class="auth-brand">${icon('book', 34)}</div>
     <div id="auth-login-title" class="auth-dialog-title">Sign in to E-Piṭaka</div>
     <p class="auth-dialog-sub">Add notes and study alongside the community</p>
     <div class="auth-providers">
@@ -214,7 +215,7 @@ function onAuthChange(fbUser, profile) {
   } else {
     btn.classList.remove('is-signed-in');
     if (img)    img.hidden    = true;
-    if (initEl) { initEl.hidden = false; initEl.textContent = '👤'; }
+    if (initEl) { initEl.hidden = false; initEl.innerHTML = icon('user'); }
   }
 }
 

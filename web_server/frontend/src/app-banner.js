@@ -24,14 +24,12 @@ const APP_STORES = {
   android: {
     name:   'Google Play',
     device: 'phone',
-    icon:   '▶',
     detect: () => /Android/i.test(navigator.userAgent),
     url:    'https://play.google.com/store/apps/details?id=com.dn.epitaka',
   },
   ios: {
     name:   'App Store',
     device: 'iPhone or iPad',
-    icon:   '📱',
     detect: () => /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
                   (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1),
     url:    IOS_APP_URL,
@@ -41,14 +39,12 @@ const APP_STORES = {
   macos: {
     name:   'App Store',
     device: 'Mac',
-    icon:   '💻',
     detect: () => /Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints <= 1,
     url:    IOS_APP_URL,
   },
   windows: {
     name:   'Microsoft Store',
     device: 'PC',
-    icon:   '⊞',
     detect: () => /Windows NT/i.test(navigator.userAgent),
     url:    'https://apps.microsoft.com/detail/9nr3sjfr6cf9?hl=en-us&gl=US',
   },
@@ -101,14 +97,14 @@ export function initAppBanner() {
   banner.setAttribute('aria-label', 'E-Piṭaka app');
 
   banner.innerHTML = `
-    <div class="app-banner-icon" aria-hidden="true">📖</div>
+    <div class="app-banner-icon" aria-hidden="true"><img src="/static/icon.png" width="38" height="38" alt=""></div>
     <div class="app-banner-body">
       <div class="app-banner-title">Read with the E-Piṭaka app</div>
       <div class="app-banner-text">Faster reading &amp; offline access on your ${platform.device}.</div>
     </div>
     <a class="app-banner-btn" href="${platform.url}"
        target="_blank" rel="noopener noreferrer">
-      <span aria-hidden="true">${platform.icon}</span> Get it on ${platform.name}
+      Get it on ${platform.name}
     </a>
     <button class="app-banner-close" type="button" aria-label="Dismiss">✕</button>
   `;

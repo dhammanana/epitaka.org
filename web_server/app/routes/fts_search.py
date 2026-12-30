@@ -26,6 +26,7 @@ from ..utils.text import markdown_to_html, normalize_pali, highlight_text
 from ..utils.cache import TTLCache
 from ..utils.ratelimit import rate_limit
 from ..services.loadtocs import load_hierarchy
+from ..services import jump as jump_svc
 from ..services.toc import build_slug_map
 from ..config import Config
 
@@ -976,6 +977,8 @@ def _build_results_grouped(rows, hierarchy, words, lang=None, phrases=None):
     if pairs:
         with get_db() as conn:
             slug_map = build_slug_map(conn, pairs)
+    # Title + sutta reference of the section each hit sits in ("MN 10").
+    sections = jump_svc.section_info(pairs) if pairs else {}
 
     for row in rows:
         bid = row["book_id"]
@@ -999,6 +1002,8 @@ def _build_results_grouped(rows, hierarchy, words, lang=None, phrases=None):
                 "book_id": bid,
                 "para_id": row["para_id"],
                 "slug": slug,
+                "section": sections.get((bid, row["para_id"]), {}).get("title", ""),
+                "ref": sections.get((bid, row["para_id"]), {}).get("ref", ""),
                 "lines": lines,
             }
         )

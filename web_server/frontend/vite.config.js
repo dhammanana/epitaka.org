@@ -29,6 +29,12 @@ export default defineConfig({
       input: {
         book:   resolve(__dirname, 'src/book.js'),
         index:  resolve(__dirname, 'src/index.js'),
+        search: resolve(__dirname, 'src/search.js'),
+        shell:  resolve(__dirname, 'src/shell.js'),
+        // Stylesheets that templates link by name. As entries they keep that
+        // name; imported from shared JS, Vite names them after some chunk.
+        sidebar: resolve(__dirname, 'src/css/sidebar.css'),
+        ui:     resolve(__dirname, 'src/css/ui.css'),
         about:  resolve(__dirname, 'src/about.js'),
         editor: resolve(__dirname, 'src/editor.js'),
       },

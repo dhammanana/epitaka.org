@@ -9,6 +9,7 @@
    between the index and book bundles).
    ═══════════════════════════════════════════════════════════ */
 
+@import url('./dictionary.css');
 @import url('./home-dialog.css');   /* also pulls in home-dialog-fts.css */
 
 /* ── Root ────────────────────────────────────────────────── */
@@ -73,14 +74,13 @@
   width: min(88vw, var(--sb-width));
   background: var(--surface);
   border-right: 1px solid var(--border);
-  box-shadow: 4px 0 20px color-mix(in srgb, #000 25%, transparent);
   display: flex;
   flex-direction: column;
   transform: translateX(-100%);
   transition: transform 0.24s cubic-bezier(0.4, 0, 0.2, 1);
   z-index: 210;
 }
-#sb-drawer.open { transform: translateX(0); }
+#sb-drawer.open { transform: translateX(0); box-shadow: 4px 0 20px color-mix(in srgb, #000 25%, transparent); }
 
 #sb-drawer-header {
   display: flex; align-items: center; justify-content: space-between;

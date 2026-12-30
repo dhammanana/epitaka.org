@@ -92,7 +92,7 @@
     .page-header p { color: var(--muted); font-size: 0.92rem; max-width: 680px; }
     .cta {
       display: inline-block; margin-top: 1rem; padding: 0.55rem 1rem;
-      background: var(--accent); color: #fff; border-radius: 6px; font-size: 0.85rem; font-weight: 600;
+      background: var(--accent); color: var(--on-accent, #fff); border-radius: 6px; font-size: 0.85rem; font-weight: 600;
     }
     .cta:hover { text-decoration: none; opacity: 0.92; }
 
@@ -115,6 +115,8 @@
     .footer-links a { margin-right: 1rem; }
   </style>
 
+  {% include '_theme_boot.html' %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/ui.css') }}?v={{ v }}">
   {% include '_analytics.html' %}
 </head>
 
@@ -122,9 +124,10 @@
 <a href="#main-content" class="skip-link" style="position:absolute;left:-9999px">Skip to content</a>
 
 <header class="topbar" role="banner">
-  <a href="{{ home_url }}" aria-label="Home">⌂ {{ lang_info.native_name }}</a>
+  <a href="{{ home_url }}" aria-label="Home">{{ lang_info.native_name }}</a>
   <span class="book-title">E-Piṭaka — {{ 'Tipiṭaka' if lang == 'en' else lang_info.native_name }}</span>
-  <a href="{{ base_url }}/{{ lang }}/download">📥 Download ebooks</a>
+  {% include '_search_pill.html' %}
+  <a href="{{ base_url }}/{{ lang }}/download">Download ebooks</a>
 </header>
 
 <nav class="breadcrumb" aria-label="Breadcrumb">
@@ -178,5 +181,6 @@
     <a href="{{ base_url }}/{{ lang }}/download">Ebook downloads</a>
   </div>
 </main>
+<script type="module" src="{{ url_for('static', filename='js/shell.bundle.js') }}?v={{ v }}"></script>
 </body>
 </html>

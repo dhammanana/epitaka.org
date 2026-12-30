@@ -62,14 +62,14 @@
     .study-content strong { color: var(--text); }
     .study-content em { color: var(--trans); }
     .study-content blockquote { border-left: 3px solid var(--accent); background: var(--accent-light);
-      padding: .5rem .9rem; margin: .7rem 0; border-radius: 0 6px 6px 0; color: #5a4632; }
+      padding: .5rem .9rem; margin: .7rem 0; border-radius: 0 6px 6px 0; color: var(--text); }
     .study-content table { border-collapse: collapse; margin: .8rem 0; width: 100%; font-size: .9rem; }
     .study-content th, .study-content td { border: 1px solid var(--border); padding: .35rem .6rem; text-align: left; }
     .study-content th { background: var(--accent-light); }
     .study-content hr { border: none; border-top: 1px solid var(--border); margin: 1.4rem 0; }
     .study-content pre { background: #2d2420; color: #f5f0ea; padding: .8rem 1rem; border-radius: 8px;
       overflow-x: auto; font-size: .82rem; margin: .7rem 0; }
-    .study-content code { background: #f0e9df; padding: .1rem .3rem; border-radius: 4px; font-size: .85em; }
+    .study-content code { background: var(--accent-light); padding: .1rem .3rem; border-radius: 4px; font-size: .85em; }
     .study-content pre code { background: none; padding: 0; }
     .study-citation { color: var(--trans); border-bottom: 1px dotted #9db4d4; font-size: .82em; white-space: nowrap; }
     .study-citation:hover { background: var(--accent-light); text-decoration: none; }
@@ -88,13 +88,16 @@
     footer a { color: var(--muted); text-decoration: underline; }
   </style>
 
+  {% include '_theme_boot.html' %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/ui.css') }}?v={{ v }}">
   {% include '_analytics.html' %}
 </head>
 <body>
 
 <header class="topbar" role="banner">
-  <a href="{{ home_url }}" aria-label="Home" title="Home">⌂ Home</a>
+  <a href="{{ home_url }}" aria-label="Home" title="Home">Home</a>
   <a href="{{ book_url }}" class="book-title" title="{{ book_title }}">{{ book_title }}</a>
+  {% include '_search_pill.html' %}
   <a href="{{ outline_url }}" title="Outline of all sections">Outline</a>
 </header>
 
@@ -149,5 +152,6 @@
   <a href="{{ home_url }}">E-Piṭaka</a> — Chaṭṭha Saṅgāyana Tipiṭaka · Free to read online
 </footer>
 
+<script type="module" src="{{ url_for('static', filename='js/shell.bundle.js') }}?v={{ v }}"></script>
 </body>
 </html>

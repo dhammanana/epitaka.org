@@ -193,7 +193,7 @@
       padding: 0.5rem 0.7rem;
       border-radius: var(--radius);
       transition: background 0.1s;
-      border-bottom: 1px solid #f5f0ea;
+      border-bottom: 1px solid var(--border);
     }
     .section-item:last-child { border-bottom: none; }
     .section-item:hover { background: var(--accent-light); }
@@ -272,13 +272,15 @@
     /* ── Skip to content ──────────────────────── */
     .skip-link {
       position: absolute; top: -100%; left: 1rem;
-      padding: 0.5rem 1rem; background: var(--accent); color: #fff;
+      padding: 0.5rem 1rem; background: var(--accent); color: var(--on-accent, #fff);
       border-radius: 0 0 6px 6px; font-size: 0.85rem; font-weight: 600;
       z-index: 1000; text-decoration: none; transition: top 0.15s;
     }
     .skip-link:focus { top: 0; }
   </style>
 
+  {% include '_theme_boot.html' %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/ui.css') }}?v={{ v }}">
   {% include '_analytics.html' %}
 </head>
 <body>
@@ -287,8 +289,9 @@
 
 <!-- Top bar -->
 <header class="topbar" role="banner">
-  <a href="{{ home_url }}" aria-label="Home">⌂ Home</a>
+  <a href="{{ home_url }}" aria-label="Home">Home</a>
   <a href="{{ book_url }}" class="book-title" title="{{ book_title }}">{{ book_title }}</a>
+  {% include '_search_pill.html' %}
   <a href="{{ book_url }}">Read the book</a>
 </header>
 
@@ -379,5 +382,6 @@
   <a href="{{ home_url }}">E-Piṭaka</a> — Chaṭṭha Saṅgāyana Tipiṭaka · Free to read online
 </footer>
 
+<script type="module" src="{{ url_for('static', filename='js/shell.bundle.js') }}?v={{ v }}"></script>
 </body>
 </html>

@@ -2,7 +2,6 @@ import { TextProcessor, Script } from './pali-script.js';
 import { loadSettings, fetchDictionarySources } from './settings.js';
 import { applyPaliScript, currentPaliScript } from './pali-text.js';
 import { installPaliInput } from './libs/pali_typing.js';
-import './css/dictionary.css';
 
 const { bookId, baseUrl, bookref } = window.BOOK_CONFIG;
 const pageLang = window.BOOK_CONFIG?.lang || window.INDEX_CONFIG?.lang || '';
@@ -134,6 +133,14 @@ function openDictionary(word) {
   lookupDictionary(word);
 }
 
+/** Look a typed word up (the panel is already open). Any script. */
+export function lookupWord(word) {
+  if (!dictWordInput) return;
+  dictWordInput.value = word;
+  hideSuggestions();
+  lookupDictionary(toRoman(word));
+}
+
 async function lookupDictionary(word) {
   if (!word || !dictResults) return;
   dictResults.innerHTML = '<div class="dict-loading">Looking up…</div>';
@@ -232,6 +239,7 @@ function selectSuggestion(word) {
 }
 
 function hideSuggestions() {
+  suggestAbortController?.abort(); // a late answer must not cover the result
   if (dictSuggestions) {
     dictSuggestions.innerHTML = '';
     dictSuggestions.classList.remove('open');

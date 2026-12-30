@@ -1,0 +1,51 @@
+{# Top bar of the pages without an open book: home and search.
+ page_path is appended to the language links ('search' on /en/search). #}
+{% from '_icons.html' import icon %}
+<header id="topbar" role="banner">
+  <button id="toc-toggle-btn" class="topbar-btn icon-btn" aria-label="Open menu" title="Library and dictionary">{{ icon('menu', 20) }}</button>
+  <a href="{{ base_url }}/{{ lang }}/" class="brand" title="Home page"><img src="/static/icon.png" width="28" height="28" alt=""><span class="book-title">E-Piṭaka</span></a>
+  {% include '_search_pill.html' %}
+  <div class="topbar-right">
+    {# ── Translation language selector (moved out of the landing) ── #}
+    <div class="lang-dropdown" id="lang-dropdown">
+      <button class="topbar-btn lang-btn lang-dropdown__toggle"
+              aria-haspopup="true" aria-expanded="false"
+              aria-label="Translation language">{{ lang_info.code | upper }}</button>
+      <div class="lang-dropdown__menu" role="menu">
+        <div class="lang-dropdown__search">
+          <input type="search" class="lang-dropdown__filter"
+                 placeholder="Search languages…" aria-label="Search languages" autocomplete="off">
+        </div>
+        <ul class="lang-dropdown__list">
+          {% for alt_lang in available_langs %}
+          <li role="none" data-search="{{ alt_lang.native_name }} {{ alt_lang.english_name }} {{ alt_lang.code }}">
+            <a href="{{ base_url }}/{{ alt_lang.code }}/{{ page_path | default('') }}"
+               class="lang-dropdown__item {% if alt_lang.code == lang %}selected{% endif %}"
+               role="menuitem">
+              <span class="lang-native">{{ alt_lang.native_name }}</span><small>{{ alt_lang.english_name }}</small>
+            </a>
+          </li>
+          {% endfor %}
+        </ul>
+        <div class="lang-dropdown__empty" hidden>No languages found</div>
+      </div>
+    </div>
+
+    <div class="topbar-more" id="topbar-more">
+      <button id="more-btn" class="topbar-btn icon-btn topbar-more__toggle"
+              aria-haspopup="true" aria-expanded="false" aria-label="Settings" title="Settings (s)">{{ icon('gear', 20) }}</button>
+      <ul class="topbar-more__menu" id="topbar-more-menu" role="menu">
+        <li role="none">
+          <a href="{{ base_url }}/about" class="topbar-more__item topbar-more__link"
+             role="menuitem">About</a>
+        </li>
+        <li role="none">
+          <button class="topbar-more__item" data-open-shortcuts role="menuitem">Keyboard shortcuts</button>
+        </li>
+        <li role="none">
+          <button class="topbar-more__item topbar-more__settings" role="menuitem">Settings</button>
+        </li>
+      </ul>
+    </div>
+  </div>
+</header>

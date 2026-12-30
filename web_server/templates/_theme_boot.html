@@ -1,0 +1,14 @@
+{# Theme, font and text size before the first paint: no flash of the light theme and
+   no text resize once the bundle has loaded. #}
+<script>
+  (function (root) {
+    try {
+      var theme = localStorage.getItem('epitaka_theme');
+      root.dataset.theme = /^(light|sepia|dark)$/.test(theme) ? theme : 'system';
+      var saved = JSON.parse(localStorage.getItem('epitaka_settings_v3') || '{}');
+      if (saved.readerFont) root.dataset.font = saved.readerFont;
+      var size = parseInt(saved.fontSize, 10);
+      if (size >= 10 && size <= 32) root.style.setProperty('--reader-font-size', size + 'px');
+    } catch (e) { root.dataset.theme = 'system'; }
+  })(document.documentElement);
+</script>

@@ -9,8 +9,6 @@
 /* ── Page layout ─────────────────────────────────── */
 
 /* Override book.css body which assumes topbar + reader layout */
-/* The page scrolls now: the landing stays a full viewport, then the
-   server-rendered SEO/about section follows below the fold. */
 body {
   display: flex;
   flex-direction: column;
@@ -55,20 +53,18 @@ body::before {
   width: 100%;
   text-align: center;
   padding: clamp(2rem, 5vw, 3.5rem) 1.25rem clamp(2.5rem, 6vw, 4rem);
-  /* Fill at least one viewport (below the fixed topbar) and center content;
-     min-height lets the download grid grow the section on short screens. */
-  min-height: calc(100dvh - var(--topbar-h));
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: clamp(2rem, 5vh, 3rem);
+  gap: 2.25rem;
 }
 
 .landing-hero {
   display: flex;
   flex-direction: column;
   align-items: center;
+  width: 100%;
 }
 
 .landing-wordmark {
@@ -88,31 +84,6 @@ body::before {
   color: var(--muted);
   margin-bottom: 1.8rem;
 }
-
-/* CTA pill — borrows .topbar-btn + .ref-btn colour tokens */
-#open-books-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.6rem 2rem;
-  border-radius: 40px;
-  font-family: var(--font-serif);
-  font-size: 1.05rem;
-  font-weight: 400;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--accent);
-  cursor: pointer;
-  transition: background 0.2s, border-color 0.2s, transform 0.15s, box-shadow 0.2s;
-  box-shadow: 0 2px 8px rgba(139, 94, 60, 0.08);
-}
-#open-books-btn:hover {
-  background: var(--accent-light);
-  border-color: var(--accent);
-  box-shadow: 0 4px 16px rgba(139, 94, 60, 0.15);
-  transform: translateY(-1px);
-}
-#open-books-btn:active { transform: scale(0.97); box-shadow: none; }
 
 /* ── Language hint (the chooser lives in the top bar now) ── */
 .landing-lang-hint {
@@ -312,8 +283,7 @@ body::before {
 }
 
 /* ── SEO / about section (below the landing) ────────
-   Server-rendered so search engines see real content and links
-   (the interactive library itself is a JS dialog). */
+   Server-rendered so search engines see real content and links. */
 
 .seo-about {
   position: relative;
@@ -675,4 +645,79 @@ body::before {
   .mcp-step { flex-direction: row; text-align: left; gap: 0.75rem; }
   .mcp-step-art { width: 84px; flex-shrink: 0; margin-bottom: 0; }
   .mcp-step h3 { margin-bottom: 0.15rem; }
+}
+
+/* ── Continue reading ─────────────────────────────── */
+.home-recent { width: min(1120px, 100%); }
+.home-recent ul {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0.6rem; list-style: none; text-align: left;
+}
+.home-recent a {
+  display: block; height: 100%; padding: 0.65rem 0.9rem;
+  border: 1px solid var(--border); border-radius: 10px;
+  background: var(--surface); text-decoration: none; font-family: var(--font-serif);
+}
+.home-recent a:hover { border-color: var(--accent); }
+.home-recent span, .home-recent small {
+  display: block; cursor: inherit;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.home-recent span { color: var(--text); }
+.home-recent small { color: var(--muted); font-size: 0.8rem; }
+
+/* ── Library ──────────────────────────────────────── */
+.home-library { width: min(1120px, 100%); text-align: left; }
+.lib-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+  border-bottom: 1px solid var(--border); margin-bottom: 1.1rem;
+}
+.lib-layers { display: flex; overflow-x: auto; scrollbar-width: none; }
+.lib-layer {
+  padding: 0.55rem 0.9rem; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px;
+  background: none; color: var(--muted); cursor: pointer; text-align: left; white-space: nowrap;
+  font-family: var(--font-serif); font-size: 1.05rem;
+}
+.lib-layer small { display: block; font-family: var(--font-sans); font-size: 0.7rem; }
+.lib-layer:hover { color: var(--text); }
+.lib-layer[aria-selected="true"] { color: var(--accent); border-bottom-color: currentColor; font-weight: 600; }
+.lib-layer[aria-selected="true"] small { font-weight: 400; }
+.lib-jump {
+  display: inline-flex; align-items: center; gap: 0.45rem; flex-shrink: 0;
+  padding: 0.35rem 0.7rem; border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface); color: var(--accent); cursor: pointer; font: 500 0.78rem var(--font-sans);
+}
+.lib-jump:hover { border-color: var(--accent); }
+.shelves {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+  gap: 1rem; align-items: start; transition: opacity 0.15s;
+}
+.shelves[aria-busy="true"] { opacity: 0.45; }
+.shelf {
+  padding: 1rem 1.1rem 1.1rem; border: 1px solid var(--border); border-radius: 12px;
+  background: var(--surface); border-top: 3px solid var(--layer, var(--accent));
+}
+.shelf .shelf-title {
+  font-family: var(--font-serif); font-size: 1.2rem; font-weight: 600;
+  color: var(--layer, var(--accent)); cursor: default; margin-bottom: 0.4rem;
+}
+.shelf .shelf-name { font-size: 0.8rem; font-weight: 600; color: var(--muted); cursor: default; margin-top: 0.75rem; }
+.shelf ul { list-style: none; }
+.shelf a {
+  display: block; padding: 0.22rem 0.5rem; margin: 0 -0.5rem; border-radius: 6px;
+  color: var(--text); text-decoration: none; font-family: var(--font-serif); font-size: 0.98rem; line-height: 1.4;
+}
+.shelf a:hover { background: var(--accent-light); color: var(--accent); }
+.shelf-error { color: var(--muted); }
+
+.home-extras {
+  position: relative; z-index: 1; width: 100%; padding: 2.5rem 1.25rem 4rem;
+  display: flex; flex-direction: column; align-items: center; gap: 2.25rem;
+}
+.landing-apps, .landing-mcp { box-shadow: none; border-radius: 14px; background: var(--surface); }
+.lp-card { border-radius: 10px; }
+.lp-card:hover { transform: none; box-shadow: none; }
+@media (max-width: 640px) {
+  .lib-jump { display: none; }
+  .shelves { grid-template-columns: 1fr; }
 }

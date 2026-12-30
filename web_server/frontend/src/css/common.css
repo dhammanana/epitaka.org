@@ -81,17 +81,17 @@
   margin-top: 0.1rem;
 }
 
-body[script="si"] .pali-text { font-family: 'sinhala'; line-height: 1.5rem; }
+body[script="si"] .pali-text { font-family: 'sinhala'; line-height: 1.5; }
 body[script="hi"] .pali-text { font-family: 'devanagari'; }
 body[script="ro"] .pali-text { font-family: 'roman'; }
-body[script="th"] .pali-text { font-family: 'thai'; font-size: 1.2rem; line-height: 1.7rem; }
+body[script="th"] .pali-text { font-family: 'thai'; font-size: 1.2em; line-height: 1.42; }
 body[script="lo"] .pali-text { font-family: 'lao'; line-height: 170%; /*font-size: 125%;*/ }
 body[script="my"] .pali-text { font-family: 'myanmar'; }
 body[script="km"] .pali-text { font-family: 'khmer'; }
 body[script="be"] .pali-text { font-family: 'bengali'; }
 body[script="as"] .pali-text { font-family: 'bengali'; } /* assamese */
 body[script="gm"] .pali-text { font-family: 'gurmukhi'; }
-body[script="tt"] .pali-text { font-family: 'tai tham'; font-size: 1.5rem; }
+body[script="tt"] .pali-text { font-family: 'tai tham'; font-size: 1.5em; }
 body[script="gj"] .pali-text { font-family: 'gujarati'; }
 body[script="te"] .pali-text { font-family: 'telugu'; }
 body[script="ka"] .pali-text { font-family: 'kannada'; }
