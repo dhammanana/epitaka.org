@@ -914,7 +914,7 @@ def api_lookup(editor):
 
     results = []
     try:
-        for entry in search_auto(word):
+        for entry in search_auto(word, lang='en'):
             if entry.get('type') == 'usages':
                 continue
             results.append({

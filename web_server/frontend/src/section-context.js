@@ -66,10 +66,34 @@ const READING_LINE = 150;
 
 export const paragraphs = () => [...document.querySelectorAll('.section-content.open .para-group')];
 
-export function setCurrentParagraph(group) {
+/** The lines of a paragraph: [{ para, line, el }]. In paragraph view the rows
+    are empty and the sentences stand in one block (see settings.js). */
+export function linesOf(group) {
+  const rows = group._paraRows || [...group.querySelectorAll(':scope > .sentence-row')];
+  return rows.map(row => {
+    const [, para, line] = /^p-(\d+)-l-(\d+)$/.exec(row.id).map(Number);
+    const texts = (row._paraOrigNodes || []).filter(n => n.matches?.('.pali-text, .translation-text'));
+    return { para, line, el: texts.find(n => n.style.display !== 'none') || row };
+  });
+}
+
+/** The first element that ends below a height on screen (else the last one). */
+export function elementAt(elements, y) {
+  let lo = 0, hi = elements.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (elements[mid].getBoundingClientRect().bottom > y) hi = mid; else lo = mid + 1;
+  }
+  return elements[lo] || null;
+}
+
+/** @param {Element} [line]  the line of it that was picked, marked as well */
+export function setCurrentParagraph(group, line = null) {
   document.querySelector('.para-current')?.classList.remove('para-current');
+  document.querySelector('.line-current')?.classList.remove('line-current');
   group?.classList.add('para-current');
-  window.dispatchEvent(new Event('epitaka:paragraph'));
+  line?.classList.add('line-current');
+  window.dispatchEvent(new CustomEvent('epitaka:paragraph', { detail: { line } }));
 }
 
 export function currentParagraph() {

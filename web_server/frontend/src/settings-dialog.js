@@ -110,12 +110,7 @@ if (!document.getElementById('settings-modal')) {
         </div>
         <div class="modal-section">
           <div class="modal-section-title">Dictionaries</div>
-          <p class="dict-settings-help">
-            Choose which dictionaries appear in word lookups. Drag a row or
-            use the arrows to reorder them.
-          </p>
-          <ul id="dictionary-settings-list" class="dict-settings-list"
-              aria-label="Dictionary order and visibility"></ul>
+          <button type="button" class="btn-credits" data-open-dictionary-settings>Choose and order dictionaries</button>
         </div>
         <div class="modal-section">
           <div class="modal-section-title">Colors</div>

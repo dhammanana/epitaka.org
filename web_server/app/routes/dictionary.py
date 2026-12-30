@@ -10,8 +10,8 @@ bp = Blueprint('dictionary', __name__)
 @bp.route('/api/dictionaries')
 @rate_limit(60, 60)
 def api_dictionaries():
-    """List the dictionary sources available to the reader."""
-    return jsonify(list_dictionaries())
+    """List the dictionary sources, those in the reader's language first."""
+    return jsonify(list_dictionaries(request.args.get('lang', '').strip() or None))
 
 
 @bp.route('/api/dictionary')
@@ -19,7 +19,7 @@ def api_dictionaries():
 def api_dictionary():
     word = request.args.get('word', '').strip()
     # ``sources`` is an optional, ordered, comma-separated list of source ids
-    # (e.g. "dpd,book-8,book-6"). Omitting it searches every source.
+    # (e.g. "dpd,en_dppn,texts"). Omitting it searches the defaults for ``lang``.
     sources = request.args.get('sources')
     lang = request.args.get('lang', '').strip()
     results = search_auto(word, sources, lang=lang or None)

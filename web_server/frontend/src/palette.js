@@ -62,7 +62,36 @@ function emptyGroups() {
   return [['Continue reading', recent], ['Commands', commands]];
 }
 
-function resultGroups(q, data, words) {
+const plain = html => new DOMParser().parseFromString(html || '', 'text/html').body.textContent;
+
+/** The part of a line around the first match, or '' without one. */
+function snippet(html, terms) {
+  const text = plain(html);
+  const folded = fold(text);
+  const at = Math.min(...terms.map(t => folded.indexOf(fold(t))).filter(i => i !== -1));
+  if (!Number.isFinite(at)) return '';
+  const start = at > 40 ? text.indexOf(' ', at - 34) + 1 : 0;
+  return (start ? '… ' : '') + markTerms(text.slice(Math.min(start, at)), terms);
+}
+
+/** Text matches in the open book: the first few, and a link to all of them. */
+function inBookGroup(q, found, terms) {
+  if (!found?.total) return ['In this book', []];
+  const rows = found.items.map(item => {
+    const line = item.lines.find(l => snippet(l.pali, terms) || snippet(l.translation, terms)) || item.lines[0];
+    const pali = snippet(line.pali, terms);
+    const title = pali ? `<span class="pali-text">${pali}</span>` : snippet(line.translation, terms) || esc(plain(line.pali));
+    return row('book', title, `<span class="pali-text">${esc(item.section)}</span>`,
+      { url: passageUrl(item, line.line_id).replace('#', `?q=${encodeURIComponent(q)}#`), badge: item.ref });
+  });
+  if (found.total > rows.length) {
+    rows.push(row('search', `All ${found.total.toLocaleString()} passages in this book`, '',
+      { url: `${searchUrl(q)}&book=${encodeURIComponent(openBookId())}` }));
+  }
+  return ['In this book', rows];
+}
+
+function resultGroups(q, data, words, found = null) {
   const terms = queryTerms(q);
   const passage = (r, ico) => row(ico, `<span class="pali-text">${markTerms(r.title, terms)}</span>`, crumbs(r),
     { url: passageUrl(r), badge: r.ref, layer: layerClass(r.category) });
@@ -81,6 +110,7 @@ function resultGroups(q, data, words) {
   return [
     ['Go to', refs],
     ['Full text', search],
+    inBookGroup(q, found, terms),
     ['Books', books.slice(0, 5)],
     ['Suttas and sections', openBookFirst(data.headings).slice(0, 8).map(h => passage(h, 'heading'))],
     ['Words', completions],
@@ -153,14 +183,28 @@ function update() {
     const roman = toRoman(q);
     try {
       const last = roman.split(/\s+/).pop();
-      const [data, words] = await Promise.all([
+      // The open book's own text is searched as well. It is shown when it
+      // arrives, without moving the row the reader has gone to.
+      let data = { refs: [], books: [], headings: [] }, words = [], found = null;
+      const draw = () => {
+        const url = active ? items[active]?.url : null;
+        render(resultGroups(q, data, words, found));
+        const at = url ? items.findIndex(i => i.url === url) : 0;
+        if (at > 0) setActive(at);
+      };
+      const book = openBookId();
+      if (book && !booksOnly && roman.length > 1) {
+        getJSON(`${baseUrl}/api/book/${encodeURIComponent(book)}/find?q=${encodeURIComponent(roman)}&lang=${lang}`, signal)
+          .then(result => { if (!signal.aborted) { found = result; draw(); } })
+          .catch(() => { /* the other suggestions still help */ });
+      }
+      [data, words] = await Promise.all([
         getJSON(`${baseUrl}/api/jump?q=${encodeURIComponent(roman)}&lang=${lang}${booksOnly ? '&limit=40' : ''}`, signal),
         booksOnly || roman.includes(' ') || last.length < 3 || /\d/.test(last) ? []
           : getJSON(`${baseUrl}/api/suggest_word?q=${encodeURIComponent(last)}`, signal).catch(() => []),
       ]);
       if (signal.aborted) return;
-      const groups = resultGroups(q, data, words);
-      render(groups);
+      draw();
       if (!items.length) list.innerHTML = '<div class="pal-empty">No book matches. Try a Pāli or English name, a reference such as “dn 16”, or a printed page such as “d i 47”.</div>';
     } catch (err) {
       if (signal.aborted) return;

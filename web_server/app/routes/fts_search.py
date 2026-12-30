@@ -521,7 +521,59 @@ def _load_book_order():
 # ═══════════════════════════════════════════════════════════════════════════
 
 
+_ROW_RANGES = TTLCache(max_size=512, ttl=600)
+
+
+def _row_range(cursor, table, book_id):
+    """First and last rowid of a book in an FTS table, or None.
+
+    book_id is not indexed there, but a book's rows stand together: with the
+    range FTS5 skips the matches of all other books.
+    """
+    key = (table, book_id)
+    found = _ROW_RANGES.get(key)
+    if found is None:
+        found = tuple(cursor.execute(
+            f'SELECT MIN(rowid), MAX(rowid) FROM "{table}" WHERE book_id = ?', (book_id,)
+        ).fetchone())
+        _ROW_RANGES.set(key, found)
+    return found if found[0] is not None else None
+
+
+def _find_in_book(cursor, book_id, query, lang, limit):
+    """(words, phrases, para_ids, total) of the paragraphs of one book."""
+    words, phrases = _parse_query(query)
+    fts_query = _build_fts_query(words, phrases)
+    paras = set()
+    if fts_query:
+        for table in filter(None, ("paragraphs_fts", _trans_fts_table(cursor, lang))):
+            rows = _row_range(cursor, table, book_id)
+            if rows:
+                paras.update(r[0] for r in cursor.execute(
+                    f'SELECT para_id FROM "{table}" WHERE "{table}" MATCH ? '
+                    "AND rowid BETWEEN ? AND ? AND book_id = ?",
+                    (fts_query, *rows, book_id)))
+    flat = list(words) + [w for ph in phrases for w in ph]
+    return flat, phrases, sorted(paras)[:limit], len(paras)
+
+
 def register_search_route(bp):
+
+    @bp.route("/book/<book_id>/find")
+    @rate_limit(120, 60)
+    def find_in_book(book_id):
+        """The first text matches in one book, for the palette while typing."""
+        hierarchy = load_hierarchy()
+        if book_id not in hierarchy:
+            return jsonify({"error": "Unknown book"}), 404
+        query = request.args.get("q", "").strip()[:MAX_QUERY_LEN]
+        lang = request.args.get("lang", "").strip()
+        limit = max(1, min(request.args.get("limit", 6, type=int), 20))
+        with get_webdata_db() as conn:
+            words, phrases, paras, total = _find_in_book(conn.cursor(), book_id, query, lang, limit)
+        rows = _fetch_line_details([(book_id, p) for p in paras], words, lang, phrases)
+        groups = _build_results_grouped(rows, hierarchy, words, lang, phrases)
+        return jsonify({"total": total, "items": groups[0]["items"] if groups else []})
 
     @bp.route("/fts_search")
     @rate_limit(30, 60)

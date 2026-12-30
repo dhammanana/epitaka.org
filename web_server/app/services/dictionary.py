@@ -4,15 +4,20 @@ Dictionary lookup service.
 
 Sources:
   * dpd-dictionary.db (dpd_lookup → dpd_headwords) — the Digital Pāli Dictionary
-  * epitaka.db (dictionary + dictionary_books) — every dictionary book that
-    actually contains entries
+  * data/dictionaries/dict_<lang>_<name>.db — one file per dictionary, each with
+    a table ``dictionary (word, definition)``. A file put there is found
+    without a code change; _DICTIONARY_NAMES gives it a proper name.
+  * the sentences of the texts themselves (epitaka.db)
 
 Every lookup searches all requested sources in the order the caller asks for
-(the web reader sends the user's saved order/visibility from Settings). When no
-source list is supplied we fall back to every available source, DPD first.
+(the web reader sends the order and choice made in its settings). When no
+source list is supplied, the dictionaries in the reader's language, DPD and
+the texts are searched.
 """
 import bisect
 import json
+import os
+import sqlite3
 import time
 from urllib.parse import quote
 
@@ -21,6 +26,7 @@ from ..services.books import get_book_name
 from ..services.toc import build_slug_map
 from ..utils.text import normalize_pali, markdown_to_html
 from ..config import Config
+from ..languages import get_language_info
 import re
 
 
@@ -53,116 +59,106 @@ _PALI_STEM_ENDINGS = [
     r'e$',
 ]
 
-_DICT_LIST_CACHE = {'ts': 0.0, 'data': None}
+_DICT_LIST_CACHE = {'ts': 0.0, 'files': None}
 _DICT_LIST_TTL = 300  # seconds
 
-# Some imported dictionaries have entries but no row in dictionary_books.
-_FALLBACK_BOOK_NAMES = {
-    61: 'Pali–German Dictionary',
+DICTIONARY_DIR = os.path.join(Config.DATA_DIR, 'dictionaries')
+_DICT_FILE_RE = re.compile(r'^dict_(([a-z]{2,3})_\w+)\.db$')
+
+# File name without "dict_" → display name; the order within a language is the
+# order here. A file that is not listed is named after itself and comes last.
+_DICTIONARY_NAMES = {
+    'en_pts_pali_english': 'PTS Pāli–English Dictionary',
+    'en_concise_pali_english': 'Concise Pāli–English Dictionary',
+    'en_opentipitaka_en': 'OpenTipiṭaka Pāli–English',
+    'en_pea_pali_english': 'Pāli–English Dictionary (PEA)',
+    'en_dppn': 'Dictionary of Pāli Proper Names (DPPN)',
+    'my_tipitaka_pali_myanmar': 'Tipiṭaka Pāli–Myanmar Dictionary',
+    'my_u_hout_sein_pali_myanmar': 'U Hout Sein Pāli–Myanmar Dictionary',
+    'my_dhatvattha_pankum': 'Dhātvattha Paṅkum',
+    'my_pali_dhatu_myanmar': 'Pāli Dhātu–Myanmar (roots)',
+    'si_sinhala_1': 'Pāli–Sinhala Dictionary 1',
+    'si_sinhala_2': 'Pāli–Sinhala Dictionary 2',
+    'th_opentipitaka_th': 'OpenTipiṭaka Pāli–Thai',
+    'th_pali_thai_2': 'Pāli–Thai Dictionary',
+    'vi_opentipitaka_vi': 'OpenTipiṭaka Pāli–Vietnamese',
+    'vi_pali_vietnamese_pv1': 'Pāli–Vietnamese Dictionary 1',
+    'vi_pali_vietnamese_pv4': 'Pāli–Vietnamese Dictionary 2',
+    'vi_pali_vietnamese_pv2': 'Pāli–Vietnamese Abhidhamma terms',
+    'vi_pali_vietnamese_pv3': 'Pāli–Vietnamese Vinaya terms',
+    'zh_opentipitaka_zh': 'OpenTipiṭaka Pāli–Chinese',
+    'zh_pali_chinese_1': 'Pāli–Chinese Dictionary 1',
+    'zh_pali_chinese_2': 'Pāli–Chinese Dictionary 2',
+    'de_pali_german': 'Pāli–German Dictionary',
+    'hi_pali_hindi': 'Pāli–Hindi Dictionary',
+    'id_pali_indonesian': 'Pāli–Indonesian Dictionary',
+    'ja_pali_japanese': 'Pāli–Japanese Dictionary',
+    'ko_pali_korean': 'Pāli–Korean Dictionary',
+    'pi_pwa': 'Pāli word analysis (PWA)',
 }
+_NAME_ORDER = {source_id: i for i, source_id in enumerate(_DICTIONARY_NAMES)}
+_ALWAYS_ON = {DPD_SOURCE_ID, TEXTS_SOURCE_ID}
 
 
-def _book_source_id(book_id: int) -> str:
-    return f'book-{int(book_id)}'
+def _dictionary_files() -> dict:
+    """{source id: (path, language code, display name)} of the files on disk."""
+    files, now = _DICT_LIST_CACHE['files'], time.monotonic()
+    if files is None or now - _DICT_LIST_CACHE['ts'] > _DICT_LIST_TTL:
+        try:
+            matches = [m for m in map(_DICT_FILE_RE.match, os.listdir(DICTIONARY_DIR)) if m]
+        except OSError:
+            matches = []
+        files = {}
+        for m in sorted(matches, key=lambda m: (_NAME_ORDER.get(m[1], 999), m[1])):
+            name = _DICTIONARY_NAMES.get(m[1]) or m[1].split('_', 1)[1].replace('_', ' ').capitalize()
+            files[m[1]] = (os.path.join(DICTIONARY_DIR, m[0]), m[2], name)
+        _DICT_LIST_CACHE.update(files=files, ts=now)
+    return files
 
 
-def _parse_book_id(source_id: str):
-    if not isinstance(source_id, str) or not source_id.startswith('book-'):
-        return None
-    try:
-        return int(source_id[5:])
-    except (TypeError, ValueError):
-        return None
-
-
-def list_dictionaries(force: bool = False) -> list:
+def list_dictionaries(lang=None) -> list:
     """
-    Return every available dictionary source, DPD first then the books
-    ordered by ``dictionary_books.user_order``.
+    Every available source, grouped by language: that of the reader first,
+    then English, Pāli and the others by name.
 
     Each item::
 
-        {"id": "dpd", "name": "Digital Pāli Dictionary (DPD)",
-         "order": 0, "enabled": True}
+        {"id": "dpd", "name": "Digital Pāli Dictionary (DPD)", "order": 0,
+         "lang": "en", "language": "English", "native": "English",
+         "enabled": True}
+
+    ``enabled`` is the default: the dictionaries in the language of the chosen
+    translation, DPD and "In the texts".
     """
-    now = time.monotonic()
-    cached = _DICT_LIST_CACHE.get('data')
-    if (
-        not force
-        and cached is not None
-        and now - _DICT_LIST_CACHE.get('ts', 0) < _DICT_LIST_TTL
-    ):
-        return [dict(item) for item in cached]
-
-    items = []
-
+    sources = [(source_id, name, code) for source_id, (_, code, name) in _dictionary_files().items()]
     if get_dpd_db() is not None:
-        items.append({
-            'id': DPD_SOURCE_ID,
-            'name': DPD_SOURCE_NAME,
-            'order': 0,
-            'enabled': True,
-        })
+        sources.insert(0, (DPD_SOURCE_ID, DPD_SOURCE_NAME, 'en'))
+    sources.insert(0, (TEXTS_SOURCE_ID, TEXTS_SOURCE_NAME, 'pi'))
 
-    items.append({
-        'id': TEXTS_SOURCE_ID,
-        'name': TEXTS_SOURCE_NAME,
-        'order': 0.5,
-        'enabled': True,
-    })
+    def language(code):
+        if code == 'pi':
+            return 'Pāli', 'Pāli'
+        info = get_language_info(code)
+        return info['english_name'], info['native_name']
 
-    try:
-        with get_db() as conn:
-            rows = conn.execute(
-                '''
-                SELECT d.book_id                              AS id,
-                       TRIM(COALESCE(b.name, ''))             AS name,
-                       COALESCE(b.user_order, 1000)           AS user_order
-                FROM (SELECT DISTINCT book_id FROM dictionary
-                      WHERE typeof(book_id) = 'integer') d
-                LEFT JOIN dictionary_books b ON b.id = d.book_id
-                ORDER BY user_order, name
-                '''
-            ).fetchall()
-    except Exception:
-        rows = []
-
-    for row in rows:
-        book_id = row['id']
-        if book_id is None:
-            continue
-        name = (
-            (row['name'] or '').strip()
-            or _FALLBACK_BOOK_NAMES.get(book_id)
-            or f'Dictionary {book_id}'
-        )
-        items.append({
-            'id': _book_source_id(book_id),
-            'name': name,
-            'order': int(row['user_order'] or 1000),
-            'enabled': True,
-        })
-
-    items.sort(key=lambda item: (item['order'], item['name'].lower()))
-
-    # Keep one entry per id (defensive against duplicate book rows).
-    seen = set()
-    unique = []
-    for item in items:
-        if item['id'] in seen:
-            continue
-        seen.add(item['id'])
-        unique.append(item)
-
-    _DICT_LIST_CACHE['data'] = unique
-    _DICT_LIST_CACHE['ts'] = time.monotonic()
-    return [dict(item) for item in unique]
+    first = [code for code in (lang, 'en', 'pi') if code]
+    sources.sort(key=lambda source: (  # stable: keeps the order within a language
+        first.index(source[2]) if source[2] in first else len(first), language(source[2])[0]))
+    return [{
+        'id': source_id,
+        'name': name,
+        'order': order,
+        'lang': code,
+        'language': language(code)[0],
+        'native': language(code)[1],
+        'enabled': source_id in _ALWAYS_ON or code == lang,
+    } for order, (source_id, name, code) in enumerate(sources)]
 
 
-def _resolve_sources(sources) -> list:
+def _resolve_sources(sources, lang=None) -> list:
     """Normalise the caller's source list while preserving its order."""
     if sources is None:
-        return [item['id'] for item in list_dictionaries() if item.get('enabled')]
+        return [item['id'] for item in list_dictionaries(lang) if item['enabled']]
 
     if isinstance(sources, str):
         sources = [part.strip() for part in sources.split(',') if part.strip()]
@@ -185,8 +181,8 @@ def search_auto(word: str, sources=None, lang=None) -> list:
     Full dictionary lookup pipeline across the requested dictionary sources.
 
     ``sources`` may be a comma-separated string or a list of source ids
-    (``dpd``, ``book-8`` …). ``None`` means every available source.
-    ``lang`` selects the translation database used for the sentence usages.
+    (``dpd``, ``en_dppn`` …). ``None`` means the defaults for ``lang``, which
+    also selects the translation database used for the sentence usages.
 
     Returns dictionary entries shaped like:
     {
@@ -225,7 +221,7 @@ def search_auto(word: str, sources=None, lang=None) -> list:
     if not word:
         return []
 
-    source_ids = _resolve_sources(sources)
+    source_ids = _resolve_sources(sources, lang)
     dpd_results = _search_dpd(word)
     terms = _resolve_search_terms(word, dpd_results)
 
@@ -251,9 +247,7 @@ def search_auto(word: str, sources=None, lang=None) -> list:
                 })
             continue
 
-        book_id = _parse_book_id(source_id)
-        if book_id is not None:
-            results.extend(_search_epitaka_dict(terms, book_id))
+        results.extend(_search_dictionary_file(terms, source_id))
 
     return results
 
@@ -417,54 +411,53 @@ def _search_dpd(word: str) -> list:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Epitaka Dictionary (fallback from epitaka.db)
+# Dictionary files (data/dictionaries)
 # ─────────────────────────────────────────────────────────────────────────────
 
-def _search_epitaka_dict(terms, book_id: int) -> list:
-    """Search one dictionary book from the epitaka.db ``dictionary`` table."""
-    if isinstance(terms, str):
-        terms = [terms]
-    terms = [t for t in terms if t]
-    if not terms:
+def _query_dictionary(path: str, sql: str, params) -> list:
+    """Rows of one dictionary file; [] when it cannot be read.
+
+    Opened for each lookup: 27 files in every thread would keep far more
+    memory and file handles than the fraction of a millisecond is worth.
+    """
+    conn = None
+    try:
+        conn = sqlite3.connect(f'file:{quote(path)}?mode=ro', uri=True)
+        return conn.execute(sql, params).fetchall()
+    except sqlite3.Error as err:
+        print(f'[dictionary] {os.path.basename(path)}: {err}')
         return []
+    finally:
+        if conn is not None:
+            conn.close()
 
-    with get_db() as conn:
-        cursor = conn.cursor()
-        placeholders = ','.join('?' * len(terms))
-        rows = cursor.execute(
-            f'''
-            SELECT d.word, d.definition,
-                   TRIM(COALESCE(b.name, '')) AS book_name
-            FROM dictionary d
-            LEFT JOIN dictionary_books b ON b.id = d.book_id
-            WHERE d.word IN ({placeholders}) AND d.book_id = ?
-            ''',
-            (*terms, book_id),
-        ).fetchall()
 
-    if not rows:
+def _search_dictionary_file(terms: list, source_id: str) -> list:
+    """The entries of one dictionary, best matching term first."""
+    found = _dictionary_files().get(source_id)
+    if not found or not terms:
         return []
-
-    term_index = {term: index for index, term in enumerate(terms)}
-    rows = sorted(
-        rows,
-        key=lambda row: (term_index.get(row['word'], len(terms)), row['word']),
-    )
-
-    fallback_name = _FALLBACK_BOOK_NAMES.get(book_id) or f'Dictionary {book_id}'
-    source_id = _book_source_id(book_id)
-    book_name = (rows[0]['book_name'] or '').strip() or fallback_name
-
+    path, _, name = found
+    # Some dictionaries write the niggahīta as ṁ or ŋ.
+    rank = {}
+    for i, term in enumerate(terms):
+        for spelling in (term, term.replace('ṃ', 'ṁ'), term.replace('ṃ', 'ŋ')):
+            rank.setdefault(spelling, i)
+    rows = _query_dictionary(
+        path,
+        f"SELECT word, definition FROM dictionary WHERE word IN ({','.join('?' * len(rank))})",
+        list(rank))
     return [
         {
-            'word': row['word'],
-            'definition': row['definition'],
-            'book_name': book_name,
+            'word': word,
+            # Plain-text definitions separate their senses by line breaks.
+            'definition': definition if '<p' in definition else definition.replace('\n', '<br>'),
+            'book_name': name,
             'source_id': source_id,
-            'source_name': book_name,
-            'stem': row['word'],
+            'source_name': name,
+            'stem': word,
         }
-        for row in rows
+        for word, definition in sorted(rows, key=lambda row: rank[row[0]])
     ]
 
 
@@ -668,7 +661,7 @@ def neighbor_words(word: str) -> dict:
 # ─────────────────────────────────────────────────────────────────────────────
 
 def suggest_words(query: str) -> list:
-    """Get word suggestions from DPD and the epitaka.db dictionary books."""
+    """Get word suggestions from DPD and the dictionary files."""
     query = (query or '').strip().lower()
     if not query:
         return []
@@ -696,21 +689,18 @@ def suggest_words(query: str) -> list:
         except Exception:
             pass
 
-    # Include headwords from the other dictionary books so words unique to
-    # those dictionaries are still offered by autocomplete.
+    # Headwords only the other dictionaries have. A range, not LIKE: it can use
+    # the index.
     if len(suggestions) < limit:
-        try:
-            with get_db() as conn:
-                cursor = conn.cursor()
-                cursor.execute(
-                    'SELECT DISTINCT word FROM dictionary WHERE word LIKE ? '
-                    'ORDER BY word LIMIT ?',
-                    (query + '%', limit),
-                )
-                for row in cursor.fetchall():
-                    _add(row['word'])
-        except Exception:
-            pass
+        words = set()
+        for path, _, _ in _dictionary_files().values():
+            words.update(row[0] for row in _query_dictionary(
+                path,
+                'SELECT DISTINCT word FROM dictionary WHERE word >= ? AND word < ? '
+                'ORDER BY word LIMIT ?',
+                (query, query + '\U0010ffff', limit)))
+        for word in sorted(words):
+            _add(word)
 
     if len(suggestions) < limit:
         for term in _fallback_suggest(query, limit):

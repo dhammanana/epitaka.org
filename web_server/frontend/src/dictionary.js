@@ -1,5 +1,6 @@
 import { TextProcessor, Script } from './pali-script.js';
-import { loadSettings, fetchDictionarySources } from './settings.js';
+import { loadSettings } from './settings.js';
+import { selectedDictionaries } from './dict-settings.js';
 import { esc, readJSON, writeJSON } from './libs/util.js';
 import { icon } from './libs/icons.js';
 import { loadedTarget } from './section-context.js';
@@ -206,8 +207,12 @@ async function showWord(word) {
   dictResults.innerHTML = '<div class="dx-note">Looking up…</div>';
 
   try {
-    const data = await fetchEntries(word);
+    const [data, sources] = await Promise.all([fetchEntries(word), selectedDictionaries()]);
     if (token !== lookupToken) return;
+    if (sources?.length === 0) {
+      dictResults.innerHTML = '<div class="dx-note">Every dictionary is switched off. Choose some with the <b>AA</b> button above.</div>';
+      return;
+    }
     dictResults.innerHTML = '';
     dictResults.scrollTop = 0;
     renderEntries(dictResults, word, data);
@@ -235,7 +240,7 @@ function fetchEntries(word) {
 
 async function requestEntries(word) {
   const params = new URLSearchParams({ word });
-  const sources = await selectedDictionarySources();
+  const sources = await selectedDictionaries();
   if (sources !== null) params.set('sources', sources.join(','));
   if (pageLang) params.set('lang', pageLang);
   const res = await fetch(`${baseUrl}/api/dictionary?${params}`);
@@ -299,25 +304,7 @@ function showHistory() {
   });
 }
 
-/** Order + enabled sources from Settings, or null to use server defaults. */
-async function selectedDictionarySources() {
-  const s = loadSettings();
-  const order = Array.isArray(s.dictionaryOrder) ? s.dictionaryOrder : [];
-  const enabled = s.dictionaryEnabled || {};
-  if (!order.length) return null;
-
-  const sources = await fetchDictionarySources();
-  if (!sources.length) return order.filter(id => enabled[id] !== false);
-
-  const known = new Set(sources.map(src => src.id));
-  const merged = order.filter(id => known.has(id));
-  for (const src of sources) {
-    if (!merged.includes(src.id)) merged.push(src.id);
-  }
-  return merged.filter(id => enabled[id] !== false);
-}
-
-/** Re-run the current lookup after dictionary settings are saved. */
+/** Re-run the current lookup after another choice of dictionaries. */
 export function refreshDictionaryLookup() {
   lookupCache.clear();
   if (currentWord && !historyShown) showWord(currentWord);
@@ -405,7 +392,7 @@ function renderEntries(container, word, data, depth = 0) {
     container.append(buildBreakdown(word, splits, entries, depth));
     return;
   }
-  container.insertAdjacentHTML('beforeend', groupsHtml(entries, depth > 0));
+  container.insertAdjacentHTML('beforeend', groupsHtml(entries));
   hoistSplits(container, word, depth);
 }
 
@@ -465,7 +452,7 @@ function buildBreakdown(word, splits, wholeEntries, depth) {
     markSelected();
     toStart();
     if (!part) {
-      pane.innerHTML = groupsHtml(wholeEntries, false);
+      pane.innerHTML = groupsHtml(wholeEntries);
       return;
     }
     pane.innerHTML = '<div class="dx-note">Looking up…</div>';
@@ -520,8 +507,15 @@ function hoistSplits(container, word, depth) {
   group.after(details);
 }
 
-/** One collapsible group per dictionary; senses of a headword stay together. */
-function groupsHtml(entries, nested) {
+let resultCount = 0;
+
+const isOpenAt = (mode, i) => mode === 'all' || (mode === 'one' && i === 0);
+
+/**
+ * One collapsible group per dictionary; senses of a headword stay together.
+ * With "one at a time" they share a name, and the browser closes the others.
+ */
+function groupsHtml(entries) {
   const groups = new Map();
   for (const entry of entries) {
     const id = entry.source_id || entry.book_name || '';
@@ -529,16 +523,30 @@ function groupsHtml(entries, nested) {
     groups.get(id).push(entry);
   }
 
-  return [...groups.values()].map(list => {
+  const mode = loadSettings().dictionaryOpen;
+  const result = `dx-${++resultCount}`;
+  return [...groups.values()].map((list, i) => {
     const usages = list.flatMap(e => (e.type === 'usages' ? e.usages || [] : []));
     const name = list[0].source_name || list[0].book_name || 'Dictionary';
-    // Inside a breakdown the examples start closed: the meaning comes first.
-    const open = usages.length && nested ? '' : ' open';
-    return `<details class="dx-group"${open}>
+    return `<details class="dx-group" data-result="${result}"${mode === 'one' ? ` name="${result}"` : ''}${isOpenAt(mode, i) ? ' open' : ''}>
       <summary>${esc(name)}</summary>
       ${usages.length ? usages.map(usageHtml).join('') : headwordsHtml(list)}
     </details>`;
   }).join('');
+}
+
+/** Open and close what is on screen after the setting has changed. */
+export function applyOpenMode() {
+  const mode = loadSettings().dictionaryOpen;
+  const seen = new Map(); // result → dictionaries so far
+  const groups = [...dictResults.querySelectorAll('.dx-group[data-result]')];
+  groups.forEach(el => el.removeAttribute('name'));
+  for (const el of groups) {
+    const i = seen.get(el.dataset.result) || 0;
+    seen.set(el.dataset.result, i + 1);
+    el.open = isOpenAt(mode, i);
+    if (mode === 'one') el.setAttribute('name', el.dataset.result);
+  }
 }
 
 function headwordsHtml(list) {

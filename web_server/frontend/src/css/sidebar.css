@@ -120,7 +120,8 @@
 #sb-size-btn:is(:hover, [aria-expanded="true"]) { background: var(--accent-light); color: var(--accent); }
 #sb-size {
   position: absolute; top: 44px; right: 0.7rem; z-index: 210;
-  width: 250px; max-width: calc(100% - 1.4rem); box-sizing: border-box; padding: 0.7rem 0.8rem;
+  width: 250px; max-width: calc(100% - 1.4rem); max-height: calc(100% - 60px); overflow-y: auto; overscroll-behavior: contain;
+  box-sizing: border-box; padding: 0.7rem 0.8rem;
   border: 1px solid var(--border); border-radius: 11px;
   background: var(--surface); color: var(--text); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
 }
@@ -142,6 +143,46 @@
   color: var(--accent); font: 500 0.8rem var(--font-sans); cursor: pointer;
 }
 .sb-size-reset:hover { text-decoration: underline; }
+
+/* ── Dictionaries, in the same dialog (dict-settings.js) ─── */
+#sb-size:has(#sb-dict-settings:not([hidden])) { width: 380px; }
+#sb-dict-settings { margin-top: 0.6rem; border-top: 1px solid var(--border); font-size: 0.82rem; }
+.ds-title { margin: 0.75rem 0 0.4rem; font-weight: 600; }
+.ds-title span { margin-left: 0.35rem; color: var(--muted); font-weight: 400; }
+.ds-modes { display: flex; gap: 0.35rem; }
+.ds-modes label { position: relative; flex: 1 1 auto; }
+.ds-modes input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.ds-modes span { display: block; padding: 0.4rem 0.3rem; border: 1px solid var(--border); border-radius: 8px; text-align: center; white-space: nowrap; }
+.ds-modes label:hover span { border-color: var(--accent); }
+.ds-modes input:checked + span { border-color: var(--accent); background: var(--accent-light); color: var(--accent); font-weight: 600; }
+.ds-modes input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ds-group { border-bottom: 1px solid var(--border); }
+.ds-group > summary { display: flex; align-items: center; gap: 0.5rem; min-height: 38px; list-style: none; cursor: pointer; }
+.ds-group > summary::-webkit-details-marker { display: none; }
+.ds-group input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.ds-lang { font-weight: 600; }
+.ds-lang span { margin-left: 0.25rem; color: var(--muted); font-weight: 400; }
+.ds-count::before {   /* open or closed */
+  content: ''; display: inline-block; width: 5px; height: 5px; margin-right: 0.6rem;
+  border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg);
+}
+.ds-group:not([open]) .ds-count::before { transform: translateY(-1px) rotate(-45deg); }
+.ds-count { flex: none; margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ds-group ul { margin: 0; padding: 0 0 0.4rem 1.5rem; list-style: none; }
+.ds-item { display: flex; align-items: center; gap: 0.25rem; min-height: 32px; border-radius: 6px; cursor: grab; }
+.ds-item:hover { background: var(--accent-light); }
+.is-sorting :is(.ds-item, summary):hover { background: none; }
+:is(.ds-item, .ds-group).is-dragged { border-radius: 6px; background: var(--accent-light) !important; box-shadow: 0 0 0 1.5px var(--accent); }
+.ds-item label { display: flex; align-items: center; gap: 0.5rem; flex: 1; min-width: 0; padding: 0.3rem 0; line-height: 1.3; cursor: pointer; }
+.ds-grip {
+  display: grid; place-items: center; flex: none; width: 32px; height: 32px; padding: 0;
+  border: none; border-radius: 6px; background: none; color: var(--muted); cursor: grab; touch-action: none;
+}
+.ds-grip:hover { color: var(--accent); }
+.is-sorting, .is-sorting * { cursor: grabbing !important; }
+.ds-groups { user-select: none; -webkit-user-select: none; }
+.ds-reset { margin-top: 0.5rem; }
+.ds-error { margin: 0; color: var(--muted); }
 
 /* ── Phone tab row (panel switcher inside the drawer) ────── */
 #sb-tabs {

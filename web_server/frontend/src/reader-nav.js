@@ -6,7 +6,7 @@
 import { addRecent } from './libs/recent.js';
 import { addShortcuts } from './shortcuts.js';
 import { loadSettings, saveSettings, applySettings } from './settings.js';
-import { currentSection, sectionBlock, setCurrentParagraph } from './section-context.js';
+import { currentSection, elementAt, linesOf, paragraphs, sectionBlock, setCurrentParagraph } from './section-context.js';
 
 export function initReaderNav({ bookId, lang, flow, sidebar, toggleSettings }) {
   const bookTitle = document.querySelector('.book-title')?.textContent.trim() || bookId;
@@ -29,21 +29,30 @@ export function initReaderNav({ bookId, lang, flow, sidebar, toggleSettings }) {
     else if (step > 0) document.querySelector('.book-contents a.section-heading-link')?.click();
   }
 
-  /* ── Paragraph stepping ── */
+  /* ── Line stepping ── */
   const bar = document.getElementById('topbar');
+  let stop = null; // where this last stopped: { el, scrollY }
   function step(dir) {
-    const rows = [...document.querySelectorAll('.section-content.open .para-group')];
-    if (!rows.length) return;
+    const lines = paragraphs().flatMap(group => linesOf(group).map(({ el }) => ({ el, group })));
+    if (!lines.length) return;
     const line = bar.offsetHeight + 24;
-    const tops = rows.map(r => r.getBoundingClientRect().top - line);
-    // From the paragraph this last stopped at, if it is still there: the page
-    // may have shifted a little since. Otherwise from the scroll position.
-    const at = rows.findIndex(r => r.classList.contains('para-current'));
-    const i = at !== -1 && Math.abs(tops[at]) < 80 ? at + dir : dir > 0 ? tops.findIndex(t => t > 4) : tops.findLastIndex(t => t < -4);
-    const target = rows[i];
+    const topOf = i => lines[i].el.getBoundingClientRect().top - line;
+    // From the line this last stopped at, if the reader has not scrolled away:
+    // it can be lower on the screen at the end of the text, and the page may
+    // have shifted a little since. Otherwise from the scroll position.
+    let i = stop ? lines.findIndex(l => l.el === stop.el) : -1;
+    if (i !== -1 && (Math.abs(window.scrollY - stop.scrollY) < 2 || Math.abs(topOf(i)) < 80)) {
+      i += dir;
+    } else {
+      const at = elementAt(lines.map(l => l.el), line);
+      i = lines.findIndex(l => l.el === at);
+      if (dir > 0 ? topOf(i) <= 4 : topOf(i) >= -4) i += dir;
+    }
+    const target = lines[i];
     if (!target) return;
-    window.scrollBy({ top: tops[i], behavior: 'instant' });
-    setCurrentParagraph(target);
+    window.scrollBy({ top: topOf(i), behavior: 'instant' });
+    stop = { el: target.el, scrollY: window.scrollY };
+    setCurrentParagraph(target.group, target.el);
   }
 
   function fontSize(delta) {
@@ -54,8 +63,8 @@ export function initReaderNav({ bookId, lang, flow, sidebar, toggleSettings }) {
   }
 
   addShortcuts('Reading', [
-    { keys: ['j'], label: 'Next paragraph', run: () => step(1) },
-    { keys: ['k'], label: 'Previous paragraph', run: () => step(-1) },
+    { keys: ['j'], label: 'Next line', run: () => step(1) },
+    { keys: ['k'], label: 'Previous line', run: () => step(-1) },
     { keys: [']', 'ArrowRight'], label: 'Next section', run: () => go(1) },
     { keys: ['[', 'ArrowLeft'], label: 'Previous section', run: () => go(-1) },
     { keys: ['+', '='], show: ['+'], label: 'Larger text', run: () => fontSize(1) },

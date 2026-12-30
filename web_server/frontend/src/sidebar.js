@@ -28,7 +28,8 @@ import {
   SEARCH_TYPES,
 } from './home-dialog/home-dialog-search.js';
 import { installPaliInput, removeDiacritics } from './libs/pali_typing.js';
-import { initDictionary, lookupWord } from './dictionary.js';
+import { createDictionarySettings } from './dict-settings.js';
+import { applyOpenMode, initDictionary, lookupWord, refreshDictionaryLookup } from './dictionary.js';
 import { icon } from './libs/icons.js';
 import { canonEntries, esc, readJSON, writeJSON } from './libs/util.js';
 import { addShortcuts } from './shortcuts.js';
@@ -161,21 +162,22 @@ function buildDom() {
         <span id="sb-panel-title">Library</span>
         <div class="sb-header-actions">
           <button type="button" id="sb-size-btn" aria-expanded="false" aria-controls="sb-size"
-                  aria-label="Sidebar text size" title="Text size"><span>A</span>A</button>
+                  aria-label="Text size and dictionaries" title="Text size and dictionaries"><span>A</span>A</button>
           <button type="button" id="sb-pin" aria-label="Pin sidebar open"
                   title="Keep sidebar open" aria-pressed="false">${icon('pin', 16)}</button>
           <button type="button" id="sb-close" aria-label="Close sidebar">${icon('close', 16)}</button>
         </div>
       </div>
 
-      <div id="sb-size" role="dialog" aria-label="Sidebar text size" hidden>
+      <div id="sb-size" role="dialog" aria-label="Sidebar settings" hidden>
         <div class="sb-size-head"><span>Text size</span><output></output></div>
         <div class="sb-size-row">
           <button type="button" data-step="-10" aria-label="Smaller text">A</button>
           <input type="range" min="80" max="180" step="10" aria-label="Text size in percent">
           <button type="button" data-step="10" aria-label="Larger text">A</button>
         </div>
-        <button type="button" class="sb-size-reset">Reset</button>
+        <button type="button" class="sb-size-reset" data-size-reset>Reset</button>
+        <div id="sb-dict-settings" hidden></div>
       </div>
 
       <div id="sb-tabs" role="tablist" aria-label="Sidebar panels">
@@ -510,7 +512,8 @@ function initResize() {
 }
 
 /* ════════════════════════════════════════════
-   Text size of every panel, apart from that of the page
+   Text size of every panel, apart from that of the page. With the
+   dictionary open the same dialog holds the choice of dictionaries.
    ════════════════════════════════════════════ */
 
 const SIZE_KEY = 'epitaka_sidebar_text'; // percent
@@ -519,6 +522,8 @@ function initTextSize() {
   const button = document.getElementById('sb-size-btn');
   const dialog = document.getElementById('sb-size');
   const range  = dialog.querySelector('input');
+  const dictBox = document.getElementById('sb-dict-settings');
+  const dictSettings = createDictionarySettings(dictBox, { onSources: refreshDictionaryLookup, onOpenMode: applyOpenMode });
   let size = 100;
 
   function set(value) {
@@ -531,6 +536,10 @@ function initTextSize() {
   }
   function change(value) { set(value); writeJSON(localStorage, SIZE_KEY, size); }
   function show(open) {
+    if (open) {
+      dictBox.hidden = activePanel !== 'dict';
+      if (!dictBox.hidden) dictSettings.render();
+    }
     dialog.hidden = !open;
     button.setAttribute('aria-expanded', String(open));
     if (open) range.focus({ preventScroll: true });
@@ -542,7 +551,7 @@ function initTextSize() {
   dialog.addEventListener('click', e => {
     const step = e.target.closest('[data-step]');
     if (step) change(size + Number(step.dataset.step));
-    else if (e.target.closest('.sb-size-reset')) change(100);
+    else if (e.target.closest('[data-size-reset]')) change(100);
   });
   // Escape closes only this, not the drawer: capture runs before its own Escape.
   document.addEventListener('keydown', e => {
@@ -554,6 +563,12 @@ function initTextSize() {
   }, true);
   document.addEventListener('pointerdown', e => {
     if (!dialog.hidden && !dialog.contains(e.target) && !button.contains(e.target)) show(false);
+  });
+  // The settings dialog of the page leads here.
+  document.addEventListener('click', e => {
+    if (!e.target.closest('[data-open-dictionary-settings]')) return;
+    document.getElementById('settings-modal').classList.remove('show');
+    setTimeout(() => { openPanel('dict'); show(true); }); // after "a click outside closes the drawer"
   });
 }
 

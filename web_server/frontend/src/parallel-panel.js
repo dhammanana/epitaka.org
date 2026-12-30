@@ -294,6 +294,7 @@ export function initParallelPanel(loadMore) {
   }
 
   function markButtons() {
+    document.body.classList.toggle('par-locked', locked && isOpen());
     for (const [l, el] of buttons) el.classList.toggle('is-open', !!columnOf(l));
     panel.querySelectorAll('[data-layer]').forEach(b => b.setAttribute('aria-pressed', String(!!columnOf(b.dataset.layer))));
     const lock = panel.querySelector('.par-lock');
@@ -405,9 +406,9 @@ export function initParallelPanel(loadMore) {
       setCurrentParagraph(group);
       if (plainClick(e)) syncToLine(main, main.lineOf(e.target));
     });
-    // So is the paragraph that j / k step to.
-    window.addEventListener('epitaka:paragraph', () => {
-      if (isOpen()) syncToLine(main, main.lineOf(currentParagraph()));
+    // So is the line that j / k step to.
+    window.addEventListener('epitaka:paragraph', e => {
+      if (isOpen()) syncToLine(main, main.lineOf(e.detail.line || currentParagraph()));
     });
 
     onParagraphChange(async para => {

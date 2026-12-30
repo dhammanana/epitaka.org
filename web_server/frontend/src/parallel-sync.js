@@ -6,7 +6,7 @@
  *
  * A place in a book is one number, its key: paragraph * LINES + line.
  */
-import { paragraphs } from './section-context.js';
+import { elementAt, linesOf as elementsOf, paragraphs } from './section-context.js';
 
 const { bookId, baseUrl } = window.BOOK_CONFIG;
 const LINES = 1000; // as in services/parallel.py
@@ -14,6 +14,8 @@ const RETRY = 10000;
 
 export const keyOf = (para, line) => para * LINES + line;
 export const paraOf = key => Math.floor(key / LINES);
+
+const linesOf = group => elementsOf(group).map(l => ({ key: keyOf(l.para, l.line), el: l.el }));
 
 /** The last index whose value is not above the limit, or -1. */
 export function lastAtOrBefore(length, valueAt, limit) {
@@ -23,16 +25,6 @@ export function lastAtOrBefore(length, valueAt, limit) {
     if (valueAt(mid) <= limit) lo = mid; else hi = mid - 1;
   }
   return lo;
-}
-
-/** The first element that ends below a height on screen (else the last one). */
-export function elementAt(elements, y) {
-  let lo = 0, hi = elements.length - 1;
-  while (lo < hi) {
-    const mid = (lo + hi) >> 1;
-    if (elements[mid].getBoundingClientRect().bottom > y) hi = mid; else lo = mid + 1;
-  }
-  return elements[lo] || null;
 }
 
 /* ── Which line goes with which ── */
@@ -71,6 +63,8 @@ export function matchingLine(from, to, key, onLoad) {
 
 /* ── Moving a text to a line ── */
 
+const EASE = 75; // ms in which the distance shrinks to a third, at any frame rate
+
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 /**
@@ -79,21 +73,25 @@ const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
  * @param {(dy: number) => boolean} scrollBy  returns false at the end of what is loaded
  */
 export function createGlide(scrollBy) {
-  let goal = null, running = false;
-  function frame() {
+  let goal = null, running = false, last = 0;
+  function frame(now) {
     running = false;
+    const share = 1 - Math.exp(-Math.max(8, now - last) / EASE);
+    last = now;
     if (!goal?.el.isConnected) { goal = null; return; }
     const far = goal.el.getBoundingClientRect().top - goal.y;
     if (Math.abs(far) < 1) { goal = null; return; }
     const jump = calm.matches || Math.abs(far) > 2 * window.innerHeight;
-    const step = jump ? far : Math.sign(far) * Math.max(1, Math.abs(far) * 0.2);
+    const step = jump ? far : Math.sign(far) * Math.max(1, Math.abs(far) * share);
     if (scrollBy(step)) run(); // else it waits for resume()
   }
-  function run() { if (!running) { running = true; requestAnimationFrame(frame); } }
+  function run() { running = true; requestAnimationFrame(frame); }
+  /** Start moving, unless it already is. */
+  function begin() { if (!running) { last = performance.now(); run(); } }
   return {
-    to(el, y) { goal = { el, y }; run(); },
+    to(el, y) { goal = { el, y }; begin(); },
     /** More text was loaded: go on if the end had been in the way. */
-    resume() { if (goal) run(); },
+    resume() { if (goal) begin(); },
     stop() { goal = null; },
   };
 }
@@ -123,17 +121,6 @@ export function createMainText(loadMore) {
 
   const flow = document.querySelector('.reading-flow');
   if (flow) new ResizeObserver(() => glide.resume()).observe(flow);
-
-  /** The lines of a paragraph: [{ key, el }]. In paragraph view the rows are
-      empty and the sentences stand in one block (see settings.js). */
-  function linesOf(group) {
-    const rows = group._paraRows || [...group.querySelectorAll(':scope > .sentence-row')];
-    return rows.map(row => {
-      const [, para, line] = /^p-(\d+)-l-(\d+)$/.exec(row.id).map(Number);
-      const texts = (row._paraOrigNodes || []).filter(n => n.matches?.('.pali-text, .translation-text'));
-      return { key: keyOf(para, line), el: texts.find(n => n.style.display !== 'none') || row };
-    });
-  }
 
   const groupPara = group => Number(group.dataset.paraId);
 

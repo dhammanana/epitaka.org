@@ -7,8 +7,8 @@ import { esc } from './libs/util.js';
 import { icon } from './libs/icons.js';
 import { loadSettings } from './settings.js';
 import { attachPaliClickListeners } from './dictionary.js';
-import { pageUrl } from './section-context.js';
-import { createGlide, createMarker, elementAt, keyOf, lastAtOrBefore, paraOf } from './parallel-sync.js';
+import { elementAt, pageUrl } from './section-context.js';
+import { createGlide, createMarker, keyOf, lastAtOrBefore, paraOf } from './parallel-sync.js';
 
 const { baseUrl, lang } = window.BOOK_CONFIG;
 const CHUNK = 20;   // paragraphs per chunk, as in services/parallel.py

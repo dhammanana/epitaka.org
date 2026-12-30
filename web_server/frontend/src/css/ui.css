@@ -176,9 +176,9 @@ kbd {
 .has-hitbar #main-content { padding-bottom: 7rem; }
 
 /* The reader's font. Pāli in other scripts keeps that script's own font. */
-body[script="ro"] :is(#main-content, .s-line, .s-prev-body) .pali-text { font-family: var(--reader-font, 'roman'); }
+body[script="ro"] :is(#main-content, .par-body, .s-line, .s-prev-body) .pali-text { font-family: var(--reader-font, 'roman'); }
 #main-content :is(.translation-text, .section-heading-translation, .section-overview),
-.s-line .translation-text, .s-prev-body .translation-text { font-family: var(--reader-font, inherit); }
+.par-body .translation-text, .s-line .translation-text, .s-prev-body .translation-text { font-family: var(--reader-font, inherit); }
 
 /* ── Quick settings ──────────────────────────────────────── */
 .qs {
@@ -292,11 +292,11 @@ body.par-resizing, body.par-resizing * { cursor: col-resize !important; user-sel
 .par-book { height: 32px; margin-left: -4px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
 .par-num { padding: 0 6px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .par-note { margin: 0; padding: 7px 16px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; }
-.par-body { flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; overscroll-behavior: contain; padding: 14px 18px 40px; font-size: calc(var(--reader-font-size, 22px) * 0.86); line-height: 1.6; outline-offset: -2px; }
+.par-body { flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; overscroll-behavior: contain; padding: 14px 18px 40px; font-size: var(--reader-font-size, 22px); outline-offset: -2px; }
 .par-body[aria-busy="true"] { opacity: 0.45; }
 .par-line { margin-bottom: 0.3em; }
 /* the lines that go together, in every column */
-.par-at { background: var(--accent-light); box-shadow: -4px 0 0 var(--accent-light), -6px 0 0 var(--accent); }
+.par-at, body:not(.par-locked) .line-current { background: var(--accent-light); box-shadow: -4px 0 0 var(--accent-light), -6px 0 0 var(--accent); }
 .par-first:not(:first-child) { margin-top: 0.9em; }
 .par-line .translation-text { color: var(--trans-color); }
 .par-title { font-weight: 600; }
