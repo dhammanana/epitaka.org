@@ -76,3 +76,11 @@ export const canonEntries = dict => Object.entries(dict || {}).sort(([a], [b]) =
 
 export const layerClass = category => (
   { 'Mūla': 'mula', 'Aṭṭhakathā': 'attha', 'Ṭīkā': 'tika' }[category] || 'anna');
+
+/** The book open in the reader, or the one a search page was opened from. */
+export const openBookId = () => window.BOOK_CONFIG?.bookId
+  || new URLSearchParams(window.location.search).get('from') || '';
+
+/** Rows with a book_id: those of the open book first, otherwise in order. */
+export const openBookFirst = (rows, bookId = openBookId()) => (bookId
+  ? [...rows.filter(r => r.book_id === bookId), ...rows.filter(r => r.book_id !== bookId)] : rows);

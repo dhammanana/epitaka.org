@@ -11,23 +11,25 @@ import { icon } from './libs/icons.js';
 import { copyToClipboard } from './libs/clipboard.js';
 import { loadSettings } from './settings.js';
 import { addShortcuts } from './shortcuts.js';
-import { currentParagraph, itemAt, paragraphs, sectionContext } from './section-context.js';
+import { currentParagraph, currentSection, itemAt, sectionContext, sectionOf } from './section-context.js';
 
 const EDITIONS = { pts: 'PTS', vri: 'VRI', myanmar: 'Myanmar', thai: 'Thai' };
 const ROMAN = ['', 'i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x'];
-const { baseUrl, bookId, lang, paraId } = window.BOOK_CONFIG;
+const { baseUrl, bookId, lang } = window.BOOK_CONFIG;
 
-let context = null; // loaded ahead of time: Safari only copies directly in a key press or click
+// section → context, loaded ahead of time: Safari only copies directly in a key
+// press or click.
+const contexts = new Map();
 let popup = null;
 
 const clean = text => text.replace(/\s+/g, ' ').trim();
 const withoutNumber = title => clean(title || '').replace(/^\d+\.\s*/, '');
 
 /** 'PTS D i 47–48' for the pages a paragraph stands on. */
-function pages(group, edition) {
+function pages(group, edition, context) {
   let from = context?.pages?.[edition];
   let to = from;
-  for (const g of paragraphs()) {
+  for (const g of group.closest('.section-content').querySelectorAll('.para-group')) {
     const marks = [...g.querySelectorAll(`.page-num-badge[data-page-system="${edition}"]`)]
       .map(el => el.textContent.trim().split(/\s+/).pop());
     if (g === group) {
@@ -50,12 +52,13 @@ function pages(group, edition) {
 /** The short address: the server sends it on to the section's full one. */
 function link(group) {
   const site = new URL(document.querySelector('link[rel="canonical"]')?.href || window.location.href).origin;
-  return `${site}${baseUrl}/${lang}/book/${encodeURIComponent(bookId)}/${paraId}#${group.dataset.paraId}`;
+  return `${site}${baseUrl}/${lang}/book/${encodeURIComponent(bookId)}/${sectionOf(group)}#${group.dataset.paraId}`;
 }
 
 export function citation(group) {
   const para = Number(group.dataset.paraId);
-  const heading = document.querySelector('.section-content.open')?.closest('.section-block')?.querySelector('.section-heading-text');
+  const context = contexts.get(sectionOf(group));
+  const heading = group.closest('.section-block').querySelector('.section-heading-text');
   const book = document.querySelector('.book-title')?.textContent;
   const sutta = context?.sutta;
   const section = withoutNumber(heading?.textContent);
@@ -73,7 +76,7 @@ export function citation(group) {
     sutta?.ref ? '' : clean(book || ''),
     numbered && !isVerse ? `§ ${numbered}` : '',
   ].filter((v, i, all) => v && all.indexOf(v) === i).join(', ');
-  const printed = context ? editions.map(e => pages(group, e)).filter(Boolean).join('; ') : '';
+  const printed = context ? editions.map(e => pages(group, e, context)).filter(Boolean).join('; ') : '';
   return `${where}. ${printed ? `${printed}. ` : ''}E-Piṭaka, ${link(group)}`;
 }
 
@@ -155,14 +158,20 @@ function openPopup(button) {
   button.after(el);
   button.setAttribute('aria-expanded', 'true');
   popup = { el, button };
+  // The page numbers of a section just scrolled to may still be on their way.
+  if (!contexts.has(sectionOf(group))) {
+    loadContext(sectionOf(group)).then(() => { el.querySelector('.cite-text').textContent = citation(group); });
+  }
 }
 
-export function initCite() {
-  const groups = paragraphs();
-  if (!groups.length) return;
-  sectionContext().then(c => { context = c; }).catch(() => { /* cited without pages */ });
+async function loadContext(section) {
+  if (!section || contexts.has(section)) return;
+  try { contexts.set(section, await sectionContext(section)); } catch { /* cited without pages */ }
+}
 
-  for (const group of groups) {
+/** Give every paragraph in `root` its quote button. */
+export function addCiteButtons(root) {
+  for (const group of root.querySelectorAll('.para-group')) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'cite-btn';
@@ -174,6 +183,13 @@ export function initCite() {
     button.addEventListener('mousedown', e => e.preventDefault());
     group.prepend(button);
   }
+}
+
+export function initCite() {
+  if (!currentSection()) return;
+  addCiteButtons(document);
+  loadContext(currentSection());
+  window.addEventListener('epitaka:section', () => loadContext(currentSection()));
   document.addEventListener('click', e => {
     const button = e.target.closest('.cite-btn');
     if (button) openPopup(button);

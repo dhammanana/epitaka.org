@@ -7,7 +7,7 @@
  * Available on every page. Any element with [data-open-palette] opens it;
  * data-open-palette="books" starts in book-jump mode.
  */
-import { esc, fold, isMac, layerClass, markTerms, pageConfig, queryTerms, toRoman } from './libs/util.js';
+import { esc, fold, isMac, layerClass, markTerms, pageConfig, openBookFirst, openBookId, queryTerms, toRoman } from './libs/util.js';
 import { icon } from './libs/icons.js';
 import { getRecent } from './libs/recent.js';
 import { installPaliInput } from './libs/pali_typing.js';
@@ -28,7 +28,9 @@ let timer, aborter;
 const hooks = {};
 export function setPaletteHooks(next) { Object.assign(hooks, next); }
 
-export const searchUrl = q => `${baseUrl}/${lang}/search?q=${encodeURIComponent(q)}`;
+/** The search page lists the results of the book it is opened from first. */
+export const searchUrl = (q, from = openBookId()) =>
+  `${baseUrl}/${lang}/search?q=${encodeURIComponent(q)}${from ? `&from=${encodeURIComponent(from)}` : ''}`;
 export const passageUrl = (r, line = r.line_id || '') =>
   `${baseUrl}/${lang}/book/${encodeURIComponent(r.book_id)}${r.slug ? `/${encodeURIComponent(r.slug)}` : ''}#${r.para_id}${line ? `-${line}` : ''}`;
 
@@ -80,7 +82,7 @@ function resultGroups(q, data, words) {
     ['Go to', refs],
     ['Full text', search],
     ['Books', books.slice(0, 5)],
-    ['Suttas and sections', data.headings.slice(0, 8).map(h => passage(h, 'heading'))],
+    ['Suttas and sections', openBookFirst(data.headings).slice(0, 8).map(h => passage(h, 'heading'))],
     ['Words', completions],
   ];
 }

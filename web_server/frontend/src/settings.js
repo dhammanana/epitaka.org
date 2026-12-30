@@ -197,28 +197,33 @@ export function applySettings(s) {
   document.body.setAttribute('data-flow', (visibleCount <= 1 && !isParagraph) ? 'true' : 'false');
   document.body.setAttribute('data-grouping', isParagraph ? 'paragraph' : 'sentence');
 
+  applyToContent(s);
+}
+
+/** The settings that act on the text itself, for the page or a new part of it. */
+export function applyToContent(s, root = document) {
   // Language visibility: the text being read. Titles, menus and headings use
   // the same classes but stay, or there would be nothing left to navigate by.
-  _readingText('.pali-text').forEach(el => el.style.display = s.pali ? '' : 'none');
-  _readingText('.translation-text').forEach(el => el.style.display = s.translation ? '' : 'none');
+  _readingText(root, '.pali-text').forEach(el => el.style.display = s.pali ? '' : 'none');
+  _readingText(root, '.translation-text').forEach(el => el.style.display = s.translation ? '' : 'none');
 
   // Page number system visibility
   const pageSystem = s.pageSystem || 'vri';
-  document.querySelectorAll('.page-num-badge').forEach(el => {
+  root.querySelectorAll('.page-num-badge').forEach(el => {
     const system = el.dataset.pageSystem;
     el.style.display = (pageSystem !== 'none' && system === pageSystem) ? '' : 'none';
   });
 
-  applyLayout(s);
+  applyLayout(s, root);
 }
 
-const _readingText = selector => document.querySelectorAll(
+const _readingText = (root, selector) => root.querySelectorAll(
   ['.sentence-row', '.para-group', '.s-line', '.s-prev-line', '.par-line:not(.par-title)'].map(p => `${p} ${selector}`).join(','));
 
 // ── Layout: sentence vs. paragraph grouping, stacked vs. side by side ──
 // Paragraph mode is built entirely in the browser from the existing
 // sentence rows, so the server keeps rendering one representation.
-function applyLayout(s) {
+function applyLayout(s, root) {
   const bothLanguages = s.pali && s.translation;
   const isParagraph   = s.grouping === 'paragraph';
   const sideBySide    = s.layout === 'sidebyside' && bothLanguages;
@@ -226,13 +231,13 @@ function applyLayout(s) {
 
   // Always rewind the previous per-row wrappers first: paragraph mode needs
   // the original direct children of each .sentence-row.
-  _unwrapSentenceColumns();
+  _unwrapSentenceColumns(root);
 
   if (isParagraph) {
-    _applyParagraphLayout(sideBySide);
+    _applyParagraphLayout(sideBySide, root);
   } else {
-    _restoreParagraphLayout();
-    _wrapSentenceColumns(sideBySide);
+    _restoreParagraphLayout(root);
+    _wrapSentenceColumns(sideBySide, root);
   }
 }
 
@@ -240,8 +245,8 @@ function applyLayout(s) {
 // Wraps the Pāli line + its book-link chips in a left column and the
 // translation in a right column, so chips always sit under the Pāli text
 // instead of flowing into the translation grid cell.
-function _wrapSentenceColumns(enabled) {
-  document.querySelectorAll('.sentence-row').forEach(row => {
+function _wrapSentenceColumns(enabled, root) {
+  root.querySelectorAll('.sentence-row').forEach(row => {
     row.classList.toggle('side-by-side', enabled);
     if (!enabled || row.classList.contains('srow-columns')) return;
 
@@ -265,8 +270,8 @@ function _wrapSentenceColumns(enabled) {
   });
 }
 
-function _unwrapSentenceColumns() {
-  document.querySelectorAll('.sentence-row.srow-columns').forEach(row => {
+function _unwrapSentenceColumns(root) {
+  root.querySelectorAll('.sentence-row.srow-columns').forEach(row => {
     const cols = [...row.querySelectorAll(':scope > .srow-col')];
     if (!cols.length) {
       row.classList.remove('srow-columns');
@@ -287,8 +292,8 @@ function _unwrapSentenceColumns() {
 }
 
 // ── Paragraph view: aggregate the sentences of each .para-group ──
-function _applyParagraphLayout(sideBySide) {
-  document.querySelectorAll('.para-group').forEach(pg => {
+function _applyParagraphLayout(sideBySide, root) {
+  root.querySelectorAll('.para-group').forEach(pg => {
     if (!pg.classList.contains('para-group--formatted')) {
       const rows = [...pg.querySelectorAll(':scope > .sentence-row')];
       if (!rows.length) return;
@@ -340,8 +345,8 @@ function _applyParagraphLayout(sideBySide) {
   });
 }
 
-function _restoreParagraphLayout() {
-  document.querySelectorAll('.para-group.para-group--formatted').forEach(pg => {
+function _restoreParagraphLayout(root) {
+  root.querySelectorAll('.para-group.para-group--formatted').forEach(pg => {
     const rows = pg._paraRows || [];
 
     rows.forEach(row => {

@@ -17,7 +17,7 @@
   padding: 6px 0 4px;
   border-bottom: 1px solid var(--border, #e5e7eb);
   margin-bottom: 6px;
-  font-size: 0.78rem;
+  font-size: calc(0.78rem * var(--sb-scale, 1));
 }
 
 .bf-row {
@@ -29,7 +29,7 @@
 
 .bf-label {
   color: var(--text-muted, #6b7280);
-  font-size: 0.72rem;
+  font-size: calc(0.72rem * var(--sb-scale, 1));
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -51,7 +51,7 @@
   border: 1px solid var(--border, #d1d5db);
   background: transparent;
   color: var(--text, #374151);
-  font-size: 0.75rem;
+  font-size: calc(0.75rem * var(--sb-scale, 1));
   cursor: pointer;
   transition: background 0.12s, color 0.12s, border-color 0.12s;
   white-space: nowrap;
@@ -77,7 +77,7 @@
   border: none;
   background: none;
   color: var(--text-muted, #6b7280);
-  font-size: 0.72rem;
+  font-size: calc(0.72rem * var(--sb-scale, 1));
   cursor: pointer;
   border-radius: 4px;
   transition: color 0.1s, background 0.1s;
@@ -90,7 +90,7 @@
 
 /* ── Dict results summary ──────────────────────────────────── */
 .dict-results-summary {
-  font-size: 0.75rem;
+  font-size: calc(0.75rem * var(--sb-scale, 1));
   color: var(--text-muted, #6b7280);
   padding: 4px 0 8px;
 }
@@ -114,7 +114,7 @@
   border: none;
   cursor: pointer;
   text-align: left;
-  font-size: 0.83rem;
+  font-size: calc(0.83rem * var(--sb-scale, 1));
   font-weight: 600;
   color: var(--text, #111827);
   transition: background 0.1s;
@@ -126,7 +126,7 @@
 }
 
 .dict-book-caret {
-  font-size: 0.6rem;
+  font-size: calc(0.6rem * var(--sb-scale, 1));
   color: var(--text-muted, #9ca3af);
   transition: transform 0.18s ease;
   flex-shrink: 0;
@@ -147,7 +147,7 @@
   flex-shrink: 0;
   background: var(--accent-light, #e0e7ff);
   color: var(--accent, #4f46e5);
-  font-size: 0.7rem;
+  font-size: calc(0.7rem * var(--sb-scale, 1));
   font-weight: 700;
   padding: 1px 6px;
   border-radius: 99px;
@@ -184,21 +184,21 @@
 }
 
 .dict-entry .search-result-heading {
-  font-size: 0.85rem;
+  font-size: calc(0.85rem * var(--sb-scale, 1));
   font-weight: 600;
   color: var(--text, #111827);
   margin-bottom: 2px;
 }
 
 .dict-entry .search-result-meta.pali {
-  font-size: 0.78rem;
+  font-size: calc(0.78rem * var(--sb-scale, 1));
   color: var(--text-secondary, #374151);
   font-style: italic;
   margin-bottom: 2px;
 }
 
 .dict-entry .search-result-meta.translation {
-  font-size: 0.78rem;
+  font-size: calc(0.78rem * var(--sb-scale, 1));
   color: var(--text-muted, #6b7280);
 }
 
@@ -225,7 +225,7 @@
 }
 
 .fts-para-meta {
-  font-size: 0.7rem;
+  font-size: calc(0.7rem * var(--sb-scale, 1));
   color: var(--text-muted, #9ca3af);
   margin-bottom: 6px;
 }
@@ -245,7 +245,7 @@
 
 .fts-line-pali {
   flex: 1;
-  font-size: 0.82rem;
+  font-size: calc(0.82rem * var(--sb-scale, 1));
   color: var(--text, #374151);
   font-style: italic;
   min-width: 40%;
@@ -253,7 +253,7 @@
 
 .fts-line-trans {
   flex: 1;
-  font-size: 0.82rem;
+  font-size: calc(0.82rem * var(--sb-scale, 1));
   color: var(--text-secondary, #111827);
   min-width: 40%;
 }
@@ -285,6 +285,11 @@
   padding: 4px 0;
 }
 
+.dict-results-summary1 { font-size: calc(0.85rem * var(--sb-scale, 1)); }
+.fts-here-label {
+  padding: 0.7rem 0.75rem 0.3rem;
+  color: var(--muted); font: 600 calc(0.76rem * var(--sb-scale, 1)) var(--font-sans);
+}
 .fts-book-card {
   display: flex;
   align-items: center;
@@ -296,7 +301,7 @@
   background: var(--card-bg, #fff);
   cursor: pointer;
   text-align: left;
-  font-size: 0.85rem;
+  font-size: calc(0.85rem * var(--sb-scale, 1));
   transition: background 0.12s, border-color 0.12s, box-shadow 0.12s;
 }
 
@@ -336,7 +341,7 @@
   flex-shrink: 0;
   background: var(--accent-light, #e0e7ff);
   color: var(--accent, #4f46e5);
-  font-size: 0.72rem;
+  font-size: calc(0.72rem * var(--sb-scale, 1));
   font-weight: 700;
   padding: 2px 10px;
   border-radius: 99px;
@@ -354,7 +359,7 @@
   border-radius: 6px;
   background: var(--surface, #fff);
   color: var(--text, #374151);
-  font-size: 0.78rem;
+  font-size: calc(0.78rem * var(--sb-scale, 1));
   cursor: pointer;
   transition: background 0.1s, border-color 0.1s;
   vertical-align: middle;
@@ -398,7 +403,7 @@
 
 .fts-results-name {
   flex: 1;
-  font-size: 0.85rem;
+  font-size: calc(0.85rem * var(--sb-scale, 1));
   font-weight: 700;
   color: var(--text, #111827);
   white-space: nowrap;
@@ -408,7 +413,7 @@
 
 .fts-results-count {
   flex-shrink: 0;
-  font-size: 0.72rem;
+  font-size: calc(0.72rem * var(--sb-scale, 1));
   color: var(--text-muted, #6b7280);
 }
 
@@ -427,13 +432,13 @@
 }
 
 .fts-line-pali {
-  font-size: 0.82rem;
+  font-size: calc(0.82rem * var(--sb-scale, 1));
   color: var(--text, #374151);
   font-style: italic;
 }
 
 .fts-line-trans {
-  font-size: 0.82rem;
+  font-size: calc(0.82rem * var(--sb-scale, 1));
   color: var(--text-secondary, #111827);
 }
 
@@ -467,7 +472,7 @@
   border: 1px solid var(--border, #d1d5db);
   border-radius: 6px;
   background: var(--surface, #fff);
-  font-size: 0.8rem;
+  font-size: calc(0.8rem * var(--sb-scale, 1));
   cursor: pointer;
   color: var(--text, #374151);
   transition: background 0.1s, border-color 0.1s;
@@ -484,6 +489,6 @@
 }
 
 .fts-page-info {
-  font-size: 0.78rem;
+  font-size: calc(0.78rem * var(--sb-scale, 1));
   color: var(--muted, #6b7280);
 }

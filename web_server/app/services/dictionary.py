@@ -11,11 +11,14 @@ Every lookup searches all requested sources in the order the caller asks for
 (the web reader sends the user's saved order/visibility from Settings). When no
 source list is supplied we fall back to every available source, DPD first.
 """
+import bisect
 import json
 import time
+from urllib.parse import quote
 
 from ..utils.db import get_dpd_db, get_db, get_translation_db
 from ..services.books import get_book_name
+from ..services.toc import build_slug_map
 from ..utils.text import normalize_pali, markdown_to_html
 from ..config import Config
 import re
@@ -545,6 +548,15 @@ def _get_usages_for_terms(terms, limit: int = 5, lang=None) -> list:
     except Exception:
         return []
 
+    # Links go straight to the section page in the reader's language; the
+    # fragment (#para-line) makes the reader scroll to the sentence.
+    slug_map = {}
+    if rows:
+        with get_db() as conn:
+            slug_map = build_slug_map(
+                conn, [(row['book_id'], row['para_id']) for row in rows])
+    link_lang = lang if lang in Config.detect_translations() else Config.DEFAULT_LANG
+
     translation_map = {}
     if lang and rows:
         try:
@@ -583,6 +595,8 @@ def _get_usages_for_terms(terms, limit: int = 5, lang=None) -> list:
         ending = row['ending']
         pali = row['pali'] or ''
         translation = translation_map.get((book_id, para_id, line_id))
+        slug = slug_map.get((book_id, para_id)) or ''
+        path = f"/{link_lang}/book/{book_id}" + (f"/{slug}" if slug else '')
 
         usages.append({
             "book_name": get_book_name(book_id),
@@ -592,10 +606,61 @@ def _get_usages_for_terms(terms, limit: int = 5, lang=None) -> list:
             "ending": ending,
             "pali": markdown_to_html(pali),
             "translation": markdown_to_html(translation) if translation else None,
-            "reader_url": f"/book/{book_id}?para={para_id}",
+            "reader_url": f"{path}?q={quote(word)}#{para_id}-{line_id}",
         })
 
     return usages
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Neighbouring headwords (previous / next word in the dictionary)
+# ─────────────────────────────────────────────────────────────────────────────
+
+_PALI_ALPHABET = (
+    'a ā i ī u ū e o ṃ k kh g gh ṅ c ch j jh ñ ṭ ṭh ḍ ḍh ṇ '
+    't th d dh n p ph b bh m y r l v s h ḷ'
+).split()
+_PALI_RANK = {letter: chr(i + 1) for i, letter in enumerate(_PALI_ALPHABET)}
+_PALI_LETTER_RE = re.compile(r'[kgcjṭḍtdpb]h|.', re.S)
+
+_HEADWORDS_CACHE = None  # (sort keys, words); the DPD file is read-only
+
+
+def _pali_sort_key(word: str) -> str:
+    """Sort key for Pāli alphabetical order (aspirates are single letters)."""
+    return ''.join(
+        _PALI_RANK.get(letter, letter) for letter in _PALI_LETTER_RE.findall(word))
+
+
+def _sorted_headwords():
+    global _HEADWORDS_CACHE
+    if _HEADWORDS_CACHE is None:
+        dpd_db = get_dpd_db()
+        if dpd_db is None:
+            return [], []
+        words = set()
+        for row in dpd_db.execute('SELECT lemma_1 FROM dpd_headwords'):
+            lemma = re.sub(r'\s+[\d\.]+$', '', row['lemma_1'] or '').strip().lower()
+            if lemma.isalpha():
+                words.add(lemma)
+        pairs = sorted((_pali_sort_key(word), word) for word in words)
+        _HEADWORDS_CACHE = ([key for key, _ in pairs], [word for _, word in pairs])
+    return _HEADWORDS_CACHE
+
+
+def neighbor_words(word: str) -> dict:
+    """The DPD headwords just before and after ``word`` ({"prev", "next"})."""
+    word = ''.join(c for c in (word or '').lower() if c.isalnum())
+    keys, words = _sorted_headwords()
+    if not word or not words:
+        return {'prev': None, 'next': None}
+    key = _pali_sort_key(word)
+    before = bisect.bisect_left(keys, key) - 1
+    after = bisect.bisect_right(keys, key)
+    return {
+        'prev': words[before] if before >= 0 else None,
+        'next': words[after] if after < len(words) else None,
+    }
 
 
 # ─────────────────────────────────────────────────────────────────────────────

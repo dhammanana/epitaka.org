@@ -3,6 +3,7 @@
  * Handles all search functionality for the Home Dialog.
  */
 
+import { openBookFirst, openBookId } from '../libs/util.js';
 import { BookFilter } from './home-dialog-search-filter.js';
 import { installPaliInput } from '../libs/pali_typing.js';
 import { TextProcessor, Script } from '../pali-script.js';
@@ -591,6 +592,8 @@ export class HomeDialogSearch {
   async _executeSearch() {
     const raw = this.searchInput.value.trim();
     if (!raw) return;
+    clearTimeout(this._acDebounce); // late suggestions must not cover the results
+    this._acController?.abort();
     this._closeSuggestions();
 
     // Convert non-Roman input to Roman before querying the API.
@@ -653,7 +656,7 @@ export class HomeDialogSearch {
       new RegExp(`(${escapeRegex(query)})`, 'gi'),
       '<mark>$1</mark>'
     );
-    this.resultsPanel.innerHTML = data.map(item => {
+    this.resultsPanel.innerHTML = openBookFirst(data).map(item => {
       const slug = item.slug || '';
       const url = `${this.baseUrl}/${this.lang}/book/${item.book_id}/${slug}#${item.para_id}`;
       return `
@@ -687,7 +690,7 @@ export class HomeDialogSearch {
     );
 
     const groups = new Map();
-    for (const item of data) {
+    for (const item of openBookFirst(data)) {
       if (!groups.has(item.book_id)) {
         groups.set(item.book_id, { book_id: item.book_id, book_name: item.book_name || item.book_id, items: [] });
       }
@@ -782,6 +785,12 @@ export class HomeDialogSearch {
     this._lastType      = 'fulltext';
 
     this._renderFtsResults(data, q);
+
+    // Many results are listed by book: show those of the open book right away.
+    const here = openBookId();
+    if (!data.results?.length && data.books?.some(b => b.book_id === here)) {
+      await this._expandFtsBook(here);
+    }
   }
 
   /**
@@ -794,8 +803,8 @@ export class HomeDialogSearch {
   _renderFtsResults(data, query) {
     this.onShowResults();
 
-    const books         = data.books   || [];
-    const results       = data.results || [];
+    const books         = openBookFirst(data.books   || []);
+    const results       = openBookFirst(data.results || []);
     const totalResults  = data.total   || 0;
     const page          = data.page    || 1;
     const totalPages    = data.pages   || 1;
@@ -814,6 +823,18 @@ export class HomeDialogSearch {
     }
   }
 
+  /** "This book" above the open book's results, "Other books" above the rest. */
+  _bookLabel(books, i) {
+    const here = openBookId();
+    if (!here || i > 1) return '';
+    const found = books[0].book_id === here;
+    const { pitakas, layers } = this.bookFilter.getFilterParams();
+    const filtered = pitakas.length || layers.length; // the filter may leave this book out
+    const label = found ? ['This book', 'Other books'][i]
+      : i === 0 && !filtered ? 'Not in this book. Other books' : '';
+    return label && `<div class="fts-here-label">${label}</div>`;
+  }
+
   /**
    * Show book-level summary with result counts.
    * Each book card acts as an accordion: click to expand results inline,
@@ -826,8 +847,8 @@ export class HomeDialogSearch {
     let html = `<div class="dict-results-summary1">${totalResults.toLocaleString()} results in ${books.length} book${books.length !== 1 ? 's' : ''}</div>`;
     html += `<div class="fts-book-list">`;
 
-    for (const book of books) {
-      html += `
+    for (const [i, book] of books.entries()) {
+      html += `${this._bookLabel(books, i)}
         <div class="fts-book-card-wrap">
           <button class="fts-book-card" data-book-id="${book.book_id}" data-book-name="${this._escapeAttr(book.book_name)}">
             <span class="fts-book-name pali-text">${book.book_name}</span>
@@ -1055,7 +1076,7 @@ export class HomeDialogSearch {
     for (const group of results) {
       const groupId  = `fts-group-${groupIndex++}`;
       const expanded = groupIndex === 1;
-      html += `
+      html += `${this._bookLabel(results, groupIndex - 1)}
         <div class="dict-book-group ${expanded ? 'expanded' : ''}" id="${groupId}">
           <button class="dict-book-header" data-group="${groupId}" aria-expanded="${expanded}">
             <span class="dict-book-caret">▶</span>
@@ -1131,7 +1152,7 @@ export class HomeDialogSearch {
 
     // Back to book summary
     this.resultsPanel.querySelector('#fts-back-summary')?.addEventListener('click', () => {
-      this._renderFtsBookSummary(this._ftsData.books, this._ftsData.total, this._lastQuery);
+      this._renderFtsBookSummary(openBookFirst(this._ftsData.books), this._ftsData.total, this._lastQuery);
     });
     this._notifyRendered();
   }

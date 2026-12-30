@@ -1,46 +1,33 @@
 /**
  * reader-nav.js
- * Moving around inside a book: previous / next section links under the open
- * section, paragraph stepping, and the reading shortcuts.
+ * Moving around inside a book: section and paragraph stepping, the reading
+ * shortcuts, and the list of recently read books.
  */
-import { esc } from './libs/util.js';
-import { icon } from './libs/icons.js';
 import { addRecent } from './libs/recent.js';
 import { addShortcuts } from './shortcuts.js';
 import { loadSettings, saveSettings, applySettings } from './settings.js';
-import { setCurrentParagraph } from './section-context.js';
+import { currentSection, sectionBlock, setCurrentParagraph } from './section-context.js';
 
-export function initReaderNav({ bookId, lang, sidebar, toggleSettings }) {
-  const open = document.querySelector('.section-content.open')?.closest('.section-block');
-  const blocks = [...document.querySelectorAll('.section-block')]
-    .filter(b => b.querySelector('a.section-heading-link'));
-  const at = blocks.indexOf(open);
-  const prev = at > 0 ? blocks[at - 1] : null;
-  const next = open ? blocks[at + 1] : blocks[0];
-
-  const href = b => b?.querySelector('a.section-heading-link').href;
-  const title = b => b.querySelector('.section-heading-text')?.textContent.trim() || '';
-
-  if (open) {
-    const link = (b, dir, label) => (b ? `
-      <a class="secnav-link secnav-${dir}" href="${esc(href(b))}">
-        ${icon(dir, 20)}<span><small>${label}</small><span class="pali-text">${esc(title(b))}</span></span>
-      </a>` : '<span></span>');
-    const nav = document.createElement('nav');
-    nav.className = 'secnav';
-    nav.setAttribute('aria-label', 'Sections');
-    nav.innerHTML = link(prev, 'left', 'Previous') + link(next, 'right', 'Next');
-    open.after(nav);
-  }
-
+export function initReaderNav({ bookId, lang, flow, sidebar, toggleSettings }) {
   const bookTitle = document.querySelector('.book-title')?.textContent.trim() || bookId;
-  addRecent({
-    bookId,
-    book: bookTitle,
-    section: open ? title(open) : '',
-    url: window.location.pathname + window.location.hash,
-    at: Date.now(),
-  });
+  const remember = () => {
+    const block = sectionBlock(currentSection());
+    addRecent({
+      bookId,
+      book: bookTitle,
+      section: block?.querySelector('.section-heading-text')?.textContent.trim() || '',
+      url: window.location.pathname + window.location.hash,
+      at: Date.now(),
+    });
+  };
+  remember();
+  window.addEventListener('epitaka:section', remember);
+
+  /** Next (1) or previous (-1) section; from the contents, the first one. */
+  function go(step) {
+    if (flow) flow.turn(step);
+    else if (step > 0) document.querySelector('.book-contents a.section-heading-link')?.click();
+  }
 
   /* ── Paragraph stepping ── */
   const bar = document.getElementById('topbar');
@@ -66,13 +53,11 @@ export function initReaderNav({ bookId, lang, sidebar, toggleSettings }) {
     applySettings(s);
   }
 
-  const goTo = b => { if (b) window.location.href = href(b); };
-
   addShortcuts('Reading', [
     { keys: ['j'], label: 'Next paragraph', run: () => step(1) },
     { keys: ['k'], label: 'Previous paragraph', run: () => step(-1) },
-    { keys: [']', 'ArrowRight'], label: 'Next section', run: () => goTo(next) },
-    { keys: ['[', 'ArrowLeft'], label: 'Previous section', run: () => goTo(prev) },
+    { keys: [']', 'ArrowRight'], label: 'Next section', run: () => go(1) },
+    { keys: ['[', 'ArrowLeft'], label: 'Previous section', run: () => go(-1) },
     { keys: ['+', '='], show: ['+'], label: 'Larger text', run: () => fontSize(1) },
     { keys: ['-'], label: 'Smaller text', run: () => fontSize(-1) },
     { keys: ['0'], label: 'Default text size', run: () => fontSize(0) },

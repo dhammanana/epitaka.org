@@ -25,6 +25,7 @@
   border-radius: 0;
   cursor: pointer;
   user-select: none;
+  text-decoration: none;
   vertical-align: middle;
   transition: color 0.12s, border-color 0.12s;
   opacity: 0.6;

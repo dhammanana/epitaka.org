@@ -12,8 +12,7 @@
  * Design notes / best practices applied:
  *   - The library tree is fetched from /api/menu at runtime instead of being
  *     embedded in the page HTML, so book pages stay small and cacheable.
- *   - The table of contents is built client-side from the already-rendered
- *     section headings — no server-side duplication of the whole TOC list.
+ *   - The table of contents is fetched when its panel is first opened.
  *   - Search reuses the HomeDialogSearch module bound to the same element ids
  *     (book pages never mount the home dialog, so there is no id clash, and
  *     the shared id-based CSS from home-dialog.css applies for free).
@@ -31,9 +30,10 @@ import {
 import { installPaliInput, removeDiacritics } from './libs/pali_typing.js';
 import { initDictionary, lookupWord } from './dictionary.js';
 import { icon } from './libs/icons.js';
-import { canonEntries } from './libs/util.js';
+import { canonEntries, esc, readJSON, writeJSON } from './libs/util.js';
 import { addShortcuts } from './shortcuts.js';
 import { setPaletteHooks } from './palette.js';
+import { currentSection, sectionBlock } from './section-context.js';
 import {
   saveSidebarSearchState,
   loadSidebarSearchState,
@@ -110,6 +110,7 @@ export function initSidebar({ bookId = '' } = {}) {
   bindKeyboard();
   bindToc();
   initResize();
+  initTextSize();
   setPaletteHooks({
     openPanel,
     lookup: word => { openPanel('dict'); lookupWord(word); },
@@ -159,10 +160,22 @@ function buildDom() {
       <div id="sb-drawer-header">
         <span id="sb-panel-title">Library</span>
         <div class="sb-header-actions">
+          <button type="button" id="sb-size-btn" aria-expanded="false" aria-controls="sb-size"
+                  aria-label="Sidebar text size" title="Text size"><span>A</span>A</button>
           <button type="button" id="sb-pin" aria-label="Pin sidebar open"
                   title="Keep sidebar open" aria-pressed="false">${icon('pin', 16)}</button>
           <button type="button" id="sb-close" aria-label="Close sidebar">${icon('close', 16)}</button>
         </div>
+      </div>
+
+      <div id="sb-size" role="dialog" aria-label="Sidebar text size" hidden>
+        <div class="sb-size-head"><span>Text size</span><output></output></div>
+        <div class="sb-size-row">
+          <button type="button" data-step="-10" aria-label="Smaller text">A</button>
+          <input type="range" min="80" max="180" step="10" aria-label="Text size in percent">
+          <button type="button" data-step="10" aria-label="Larger text">A</button>
+        </div>
+        <button type="button" class="sb-size-reset">Reset</button>
       </div>
 
       <div id="sb-tabs" role="tablist" aria-label="Sidebar panels">
@@ -211,12 +224,23 @@ function buildDom() {
       <div id="sb-panel-dict" class="sb-panel" role="tabpanel">
         <div class="sb-dict-wrap">
           <div class="sb-dict-header">
-            <input id="dict-word-input" type="text" autocomplete="off"
-                   aria-label="Dictionary search word" placeholder="Search word…"
-                   class="sb-dict-input">
+            <div class="dx-bar">
+              <button type="button" id="dict-back" class="dx-btn dx-flip" disabled
+                      aria-label="Back to the last word" title="Back to the last word">${icon('arrow', 18)}</button>
+              <button type="button" id="dict-forward" class="dx-btn" disabled
+                      aria-label="Forward" title="Forward">${icon('arrow', 18)}</button>
+              <div class="dx-field">
+                ${icon('search', 16)}
+                <input id="dict-word-input" type="text" autocomplete="off" spellcheck="false"
+                       aria-label="Dictionary search word" placeholder="Look up a Pāli word">
+              </div>
+              <button type="button" id="dict-history-btn" class="dx-btn" aria-pressed="false"
+                      aria-label="Word history" title="Word history">${icon('clock', 18)}</button>
+            </div>
             <ul id="dict-suggestions" role="listbox" aria-label="Suggestions"></ul>
           </div>
           <div id="dict-results" class="sb-dict-results"></div>
+          <nav id="dict-neighbors" class="dx-neighbors" aria-label="Neighbouring words" hidden></nav>
         </div>
       </div>
 
@@ -297,6 +321,7 @@ function openPanel(name) {
 
   panelTitleEl.textContent = PANEL_TITLES[name];
   if (name === 'outline') ensureOutlineLoaded();
+  if (name === 'toc') ensureTocLoaded();
   drawerEl.classList.add('open');
   backdropEl.classList.add('show');
   document.body.classList.add('sb-drawer-open');
@@ -384,6 +409,11 @@ function bindActivity() {
   });
 
   document.getElementById('sb-close').addEventListener('click', close);
+
+  // On a phone the drawer covers the passage a link has just jumped to.
+  window.addEventListener('epitaka:jump', () => {
+    if (window.innerWidth < 768) close();
+  });
 }
 
 function isPinned() {
@@ -412,7 +442,8 @@ function bindBackdrop() {
   document.addEventListener('click', e => {
     if (!isPinned() && drawerEl.classList.contains('open')) {
       const target = e.target;
-      if (!target.closest('#sb-root')
+      // composedPath: a click may already have replaced the button it hit.
+      if (!e.composedPath().includes(rootEl)
           && !target.closest('#toc-toggle-btn')
           && !target.closest(':is(.para-group, .par-line) .pali-text')) {
         close();
@@ -476,6 +507,54 @@ function initResize() {
       if (w) localStorage.setItem(RESIZE_KEY, String(w));
     } catch { /* ignore */ }
   }
+}
+
+/* ════════════════════════════════════════════
+   Text size of every panel, apart from that of the page
+   ════════════════════════════════════════════ */
+
+const SIZE_KEY = 'epitaka_sidebar_text'; // percent
+
+function initTextSize() {
+  const button = document.getElementById('sb-size-btn');
+  const dialog = document.getElementById('sb-size');
+  const range  = dialog.querySelector('input');
+  let size = 100;
+
+  function set(value) {
+    size = Math.min(+range.max, Math.max(+range.min, Number(value) || 100));
+    range.value = size;
+    dialog.querySelector('output').textContent = `${size}%`;
+    dialog.querySelector('[data-step="-10"]').disabled = size <= +range.min;
+    dialog.querySelector('[data-step="10"]').disabled = size >= +range.max;
+    drawerEl.style.setProperty('--sb-scale', size / 100);
+  }
+  function change(value) { set(value); writeJSON(localStorage, SIZE_KEY, size); }
+  function show(open) {
+    dialog.hidden = !open;
+    button.setAttribute('aria-expanded', String(open));
+    if (open) range.focus({ preventScroll: true });
+  }
+
+  set(readJSON(localStorage, SIZE_KEY, 100));
+  button.addEventListener('click', () => show(dialog.hidden));
+  range.addEventListener('input', () => change(range.value));
+  dialog.addEventListener('click', e => {
+    const step = e.target.closest('[data-step]');
+    if (step) change(size + Number(step.dataset.step));
+    else if (e.target.closest('.sb-size-reset')) change(100);
+  });
+  // Escape closes only this, not the drawer: capture runs before its own Escape.
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || dialog.hidden) return;
+    e.preventDefault();
+    e.stopPropagation();
+    show(false);
+    button.focus();
+  }, true);
+  document.addEventListener('pointerdown', e => {
+    if (!dialog.hidden && !dialog.contains(e.target) && !button.contains(e.target)) show(false);
+  });
 }
 
 /* ════════════════════════════════════════════
@@ -732,31 +811,6 @@ function bindToc() {
     return;
   }
 
-  // Build TOC items from the already-rendered section headings.
-  document.querySelectorAll('.section-block').forEach(block => {
-    const paraId = block.dataset.paraId;
-    const heading = block.querySelector('.section-heading-link, .section-heading-empty');
-    if (!heading || !paraId) return;
-    const level = heading.dataset.level || 1;
-    const headingText = heading.querySelector('.section-heading-text');
-    const title = headingText?.textContent?.trim();
-    if (!title) return;
-
-    const li = document.createElement('li');
-    li.innerHTML = `<div class="toc-item" role="button" tabindex="0" data-para-id="${paraId}" data-level="${level}"><span class="toc-item-text pali-text"></span></div>`;
-    const tocText = li.querySelector('.toc-item-text');
-    tocText.textContent = title;
-    // The heading may already be server-rendered in the page script — keep
-    // that source script so the observer skips it when the scripts match.
-    if (headingText?.dataset.paliScript) {
-      tocText.dataset.paliScript = headingText.dataset.paliScript;
-    }
-    list.appendChild(li);
-  });
-
-  const tocItems = [...list.querySelectorAll('.toc-item')];
-  const normalized = tocItems.map(item => removeDiacritics(item.textContent).toLowerCase());
-
   installPaliInput(searchInput, {
     mode: 'both',
     onConvert: normalizedText => {
@@ -764,52 +818,73 @@ function bindToc() {
       searchInput.dispatchEvent(new Event('input'));
     },
   });
+  searchInput.addEventListener('input', filterToc);
 
-  searchInput.addEventListener('input', () => {
-    const q = removeDiacritics(searchInput.value).toLowerCase();
-    tocItems.forEach((item, i) => {
-      item.closest('li').style.display = !q || normalized[i].includes(q) ? '' : 'none';
-    });
+  list.addEventListener('click', e => {
+    const item = e.target.closest('.toc-item');
+    if (item) goToTocItem(item);
   });
-
-  tocItems.forEach(item => {
-    item.addEventListener('click', () => {
-      const paraId = parseInt(item.dataset.paraId);
-      if (window.innerWidth < 768) close();
-      // Browsing the contents = leaving the search flow → clear persisted search.
-      clearSidebarSearchState();
-      const section = document.querySelector(`.section-block[data-para-id="${paraId}"]`);
-      const headingLink = section?.querySelector('.section-heading-link');
-      if (headingLink?.href) {
-        const url = new URL(headingLink.href, window.location.href);
-        url.hash = String(paraId);
-        window.location.href = url.href;
-      }
-    });
-    item.addEventListener('keydown', e => {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); item.click(); }
-    });
+  list.addEventListener('keydown', e => {
+    const item = e.target.closest('.toc-item');
+    if (item && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); goToTocItem(item); }
   });
-
-  // Scroll-spy: highlight the TOC item of the visible section.
-  const tocObserver = new IntersectionObserver(entries => {
-    for (const entry of entries) {
-      if (!entry.isIntersecting) continue;
-      const paraId = parseInt(entry.target.dataset.paraId);
-      highlightTocItem(paraId);
-    }
-  }, { rootMargin: '-52px 0px -67% 0px' });
-
-  document.querySelectorAll('.section-block').forEach(el => tocObserver.observe(el));
+  window.addEventListener('epitaka:section', highlightTocItem);
 }
 
-function highlightTocItem(paraId) {
-  document.querySelectorAll('#toc-list .toc-item').forEach(item => {
-    const active = parseInt(item.dataset.paraId) === paraId;
-    item.classList.toggle('active', active);
-    if (active && drawerEl.classList.contains('open')) {
-      item.scrollIntoView({ block: 'nearest' });
+let _tocItems = null; // [{ el, text }]
+let _tocLoading = false;
+
+async function ensureTocLoaded() {
+  const list = document.getElementById('toc-list');
+  if (_tocItems || _tocLoading || !currentBookId) return;
+  _tocLoading = true;
+  list.innerHTML = '<li class="sb-outline-loading">Loading contents…</li>';
+  try {
+    const res = await fetch(`${baseUrl}/api/book/${encodeURIComponent(currentBookId)}/toc?lang=${encodeURIComponent(lang)}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const rows = await res.json();
+    // A parent heading without text of its own opens the first section under it.
+    let withText = '';
+    for (const row of [...rows].reverse()) {
+      if (row[4]) withText = row[3];
+      row.push(withText || row[3]);
     }
+    // The titles are already in the page's script, as the server prints them.
+    const script = document.body.dataset.serverScript || 'ro';
+    list.innerHTML = rows.map(([para, level, title, , , slug]) => `
+      <li><div class="toc-item" role="button" tabindex="0" data-para-id="${para}" data-level="${level}" data-slug="${esc(slug)}"><span class="toc-item-text pali-text" data-pali-script="${script}">${esc(title)}</span></div></li>`).join('');
+    _tocItems = [...list.querySelectorAll('.toc-item')]
+      .map((el, i) => ({ el, text: removeDiacritics(rows[i][2] || '').toLowerCase() }));
+    filterToc();
+    highlightTocItem();
+  } catch {
+    list.innerHTML = '<li class="sb-outline-empty">The contents could not be loaded. Open the panel again to retry.</li>';
+  }
+  _tocLoading = false;
+}
+
+function filterToc() {
+  const q = removeDiacritics(document.getElementById('toc-search').value).toLowerCase();
+  _tocItems?.forEach(({ el, text }) => {
+    el.closest('li').style.display = !q || text.includes(q) ? '' : 'none';
+  });
+}
+
+function goToTocItem(item) {
+  if (window.innerWidth < 768) close();
+  // Browsing the contents = leaving the search flow → clear persisted search.
+  clearSidebarSearchState();
+  const block = sectionBlock(item.dataset.paraId);
+  if (block) block.scrollIntoView({ behavior: 'instant', block: 'start' });
+  else window.location.href = `${baseUrl}/${lang}/book/${encodeURIComponent(currentBookId)}/${encodeURIComponent(item.dataset.slug)}`;
+}
+
+/** Mark the section being read. */
+function highlightTocItem() {
+  _tocItems?.forEach(({ el }) => {
+    const active = Number(el.dataset.paraId) === currentSection();
+    el.classList.toggle('active', active);
+    if (active && drawerEl.classList.contains('open')) el.scrollIntoView({ block: 'nearest' });
   });
 }
 

@@ -11,7 +11,7 @@ from ..utils.ratelimit import rate_limit
 from ..utils.text import markdown_to_html
 from ..services.books import load_hierarchy
 from ..services.toc   import get_section_sentences
-from ..services.links import load_section_book_links
+from ..services.links import link_preview, load_section_book_links
 from ..services import parallel
 from ..services.nissaya import get_heading_nissaya_map
 from .fts_search import register_search_route
@@ -196,13 +196,24 @@ def api_section_context(book_id):
     return _cacheable(data)
 
 
-@bp.route('/book/<book_id>/passage/<int:para_id>')
-def api_passage(book_id, para_id):
+@bp.route('/book/<book_id>/text/<int:index>')
+def api_text_chunk(book_id, index):
+    """A run of paragraphs of a book; the panel loads them as it is scrolled."""
     with get_db() as conn:
-        data = parallel.passage(conn, book_id, para_id, request.args.get('lang', ''))
+        data = parallel.text_chunk(conn, book_id, index, request.args.get('lang', ''))
     if data is None:
         return jsonify({'error': 'Unknown book'}), 404
     return _cacheable(data)
+
+
+@bp.route('/book/<book_id>/sync/<other_id>')
+def api_sync_map(book_id, other_id):
+    """Matching lines of two related books, to scroll them together."""
+    hierarchy = load_hierarchy()
+    if book_id not in hierarchy or other_id not in hierarchy:
+        return jsonify({'error': 'Unknown book'}), 404
+    with get_db() as conn:
+        return _cacheable(parallel.sync_map(conn, book_id, other_id))
 
 
 def _cacheable(data):
@@ -251,6 +262,14 @@ def book_links(book_id):
         })
 
     return jsonify(result)
+
+
+@bp.route('/book/<book_id>/link_preview/<int:para_id>/<int:line_id>')
+def api_link_preview(book_id, para_id, line_id):
+    """The few lines shown when a cross-book link is opened."""
+    with get_db() as conn:
+        rows = link_preview(conn, book_id, para_id, line_id, request.args.get('lang', ''))
+    return _cacheable(rows)
 
 
 @bp.route('/book_link_section')

@@ -1,20 +1,55 @@
 /**
  * section-context.js
- * What the reader knows about the open section: the same passage in the
- * related books, the sutta reference and the printed pages. One request,
- * shared by the side panel, the M / A / Ṭ buttons and the citations.
+ * Where the reader is: the section and paragraph being read, and what is known
+ * about a section (the same passage in the related books, the sutta reference
+ * and the printed pages). Shared by the reading flow, the side panel, the
+ * M / A / Ṭ buttons, the contents list and the citations.
  */
 const { bookId, baseUrl, lang, paraId } = window.BOOK_CONFIG;
 
-let request = null;
+/* ── The section being read (null on a book's contents page) ── */
+let section = paraId || null;
 
-/** Resolves to the context, or null when no section is open. */
-export function sectionContext() {
-  if (!paraId) return Promise.resolve(null);
-  request ||= fetch(`${baseUrl}/api/book/${encodeURIComponent(bookId)}/context?para_id=${paraId}`)
-    .then(r => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-    .catch(err => { request = null; throw err; });
-  return request;
+export const currentSection = () => section;
+
+/** Returns false when it already was the current one. */
+export function setCurrentSection(para) {
+  if (para === section) return false;
+  section = para;
+  window.dispatchEvent(new Event('epitaka:section'));
+  return true;
+}
+
+export const sectionBlock = para =>
+  document.querySelector(`.reading-flow .section-block[data-para-id="${Number(para)}"]`);
+
+export const sectionOf = group => Number(group?.closest('.section-block')?.dataset.paraId) || section;
+
+/**
+ * What a link to this book points at, when that section is already on the
+ * page: { block, para, line }. Otherwise null, and the link is followed.
+ */
+export function loadedTarget(href) {
+  const url = new URL(href, window.location.href);
+  const m = /\/([a-z]{2,3})\/book\/([^/]+)\/([^/]+)$/.exec(url.pathname);
+  if (url.origin !== window.location.origin || !m || m[1] !== lang || decodeURIComponent(m[2]) !== bookId) return null;
+  const block = sectionBlock(m[3].split('-').pop());
+  if (!block) return null;
+  const [para, line] = url.hash.slice(1).split('-').map(Number);
+  return { block, para: para || null, line: line || null };
+}
+
+const requests = new Map();
+
+/** Resolves to the context of a section, or null when there is none. */
+export function sectionContext(para = section) {
+  if (!para) return Promise.resolve(null);
+  if (!requests.has(para)) {
+    requests.set(para, fetch(`${baseUrl}/api/book/${encodeURIComponent(bookId)}/context?para_id=${para}`)
+      .then(r => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .catch(err => { requests.delete(para); throw err; }));
+  }
+  return requests.get(para);
 }
 
 /** The numbered passage a paragraph belongs to. */

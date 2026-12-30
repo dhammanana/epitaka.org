@@ -22,7 +22,7 @@
 
 .s-books summary { padding: 0.3rem 0.5rem 0.5rem; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
 .s-books-group { padding: 0.7rem 0.5rem 0.15rem; font-size: 0.74rem; font-weight: 600; }
-.s-books-group .pali-text { color: var(--layer, var(--muted)); cursor: default; }
+.s-books-group span { color: var(--layer, var(--muted)); cursor: default; }
 .s-book { display: flex; justify-content: space-between; align-items: baseline; gap: 0.6rem; width: 100%; padding: 0.24rem 0.5rem; border: 0; border-radius: 7px; background: none; color: var(--text); text-align: left; cursor: pointer; font: 400 0.86rem/1.35 var(--font-serif); }
 .s-book .pali-text { color: inherit; cursor: inherit; min-width: 0; }
 .s-book b { font: 500 0.72rem var(--font-sans); color: var(--muted); }

@@ -1,18 +1,26 @@
-{# Reader settings + credits, shared by the home, search and book pages. #}
-<!-- SETTINGS MODAL (same reader settings as the book page) -->
-<div id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+/**
+ * settings-dialog.js
+ * The settings and credits dialogs of the home, search and book pages. They
+ * are built here rather than in the HTML of every page: only a few visits
+ * open them, and crawlers should see the text of the page alone.
+ *
+ * Importing this module adds them, so it must come before any code that
+ * looks the elements up.
+ */
+import { esc } from './libs/util.js';
+
+const { baseUrl = '', nissayaLabel = '' } = window.BOOK_CONFIG || window.INDEX_CONFIG || {};
+
+if (!document.getElementById('settings-modal')) {
+  document.body.insertAdjacentHTML('beforeend', `<div id="settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
   <div class="modal-box">
     <div class="modal-header">
-      {# Not a real heading (<div>) so Google doesn't index "Settings" as a
-         page heading — it's reader UI chrome, not content. #}
       <div id="settings-title" class="modal-header-title">Settings</div>
       <button type="button" class="modal-close-x" id="settings-cancel" aria-label="Close">✕</button>
     </div>
 
     <form id="settings-form" novalidate>
       <div class="modal-scroll">
-
-        <!-- ── DISPLAY ── -->
         <div class="modal-section">
           <div class="modal-section-title">Display</div>
 
@@ -31,11 +39,9 @@
             <div class="lang-check-group">
               <label class="lang-chip-toggle"><input type="checkbox" id="cb-pali"        name="pali">        Pāli</label>
               <label class="lang-chip-toggle"><input type="checkbox" id="cb-translation" name="translation"> Translation</label>
-            {% if nissaya_available %}
-            <label class="lang-chip-toggle" title="Show {{ nissaya_label }} translation">
-              <input type="checkbox" id="cb-nissaya" name="nissaya"> {{ nissaya_label }}
-            </label>
-            {% endif %}
+            ${nissayaLabel ? `<label class="lang-chip-toggle" title="Show ${esc(nissayaLabel)} translation">
+              <input type="checkbox" id="cb-nissaya" name="nissaya"> ${esc(nissayaLabel)}
+            </label>` : ''}
             </div>
           </div>
 
@@ -79,14 +85,11 @@
             </label>
             <div class="font-size-row">
               <span style="font-size:0.78rem;color:var(--muted);">A</span>
-              <input type="range" id="range-font-size" min="10" max="32" step="1" value="16"
-                     oninput="document.getElementById('font-size-label').textContent = this.value + 'px'">
+              <input type="range" id="range-font-size" min="10" max="32" step="1" value="16">
               <span style="font-size:1.18rem;color:var(--muted);">A</span>
             </div>
           </div>
         </div>
-
-        <!-- ── FONT ── -->
         <div class="modal-section">
           <div class="modal-section-title">Font</div>
           <div class="modal-field">
@@ -99,16 +102,12 @@
             </select>
           </div>
         </div>
-
-        <!-- ── PĀLI SCRIPT ── -->
         <div class="modal-section">
           <div class="modal-section-title">Pāli Script</div>
           <div class="modal-field">
             <select id="pali-script-select" class="script-select"></select>
           </div>
         </div>
-
-        <!-- ── DICTIONARIES ── -->
         <div class="modal-section">
           <div class="modal-section-title">Dictionaries</div>
           <p class="dict-settings-help">
@@ -118,8 +117,6 @@
           <ul id="dictionary-settings-list" class="dict-settings-list"
               aria-label="Dictionary order and visibility"></ul>
         </div>
-
-        <!-- ── COLORS ── -->
         <div class="modal-section">
           <div class="modal-section-title">Colors</div>
           <div class="color-row"><span>Pāli text</span>    <input type="color" id="color-pali" value="#7c2d12"></div>
@@ -139,11 +136,8 @@
     </form>
   </div>
 </div>
-
-<!-- CREDITS MODAL -->
 <div id="credits-modal" role="dialog" aria-modal="true" aria-label="Credits">
   <div class="credits-box">
-    {# Not a real heading (<div>) so Google doesn't index it as a heading. #}
     <div class="credits-box-title">Credits &amp; Acknowledgements</div>
 
     <div class="credit-item">
@@ -180,11 +174,28 @@
       <span>Various friends for their support and encouragement</span>
     </div>
     <div class="credit-item credit-about-link">
-      <a href="{{ base_url }}/about" class="about-credit-btn">
+      <a href="${baseUrl}/about" class="about-credit-btn">
         About the Translation
       </a>
     </div>
 
     <button type="button" class="credits-close" id="close-credits-btn">Close</button>
   </div>
-</div>
+</div>`);
+}
+
+const settings = document.getElementById('settings-modal');
+const credits  = document.getElementById('credits-modal');
+const close = dialog => dialog.classList.remove('show');
+
+document.getElementById('range-font-size').addEventListener('input', e => {
+  document.getElementById('font-size-label').textContent = `${e.target.value}px`;
+});
+for (const id of ['settings-cancel', 'settings-cancel-2']) {
+  document.getElementById(id).addEventListener('click', () => close(settings));
+}
+document.getElementById('open-credits-btn').addEventListener('click', () => credits.classList.add('show'));
+document.getElementById('close-credits-btn').addEventListener('click', () => close(credits));
+for (const dialog of [settings, credits]) {
+  dialog.addEventListener('click', e => { if (e.target === dialog) close(dialog); });
+}

@@ -37,6 +37,8 @@ export default defineConfig({
         ui:     resolve(__dirname, 'src/css/ui.css'),
         about:  resolve(__dirname, 'src/about.js'),
         editor: resolve(__dirname, 'src/editor.js'),
+        notice: resolve(__dirname, 'src/notice.js'),
+        'notice-style': resolve(__dirname, 'src/css/notice.css'),
       },
       output: {
         // Entry bundles are cached via the ?v= query param (asset version

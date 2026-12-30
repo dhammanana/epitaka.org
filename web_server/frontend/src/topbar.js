@@ -9,6 +9,8 @@ import { onLanguageSelect, loadSettings, applySettings, saveSettings,
 import { applyPaliScript } from './pali-text.js';
 import { refreshDictionaryLookup } from './dictionary.js';
 import { initQuickSettings } from './quick-settings.js';
+import { bindLangMenu } from './libs/menus.js';
+import './settings-dialog.js';
 
 // ══════════════════════════════════════════════════════════════
 // Full settings dialog, opened from "More settings" in the quick panel
@@ -26,14 +28,6 @@ export function bindSettingsModal() {
   const settingsForm  = document.getElementById('settings-form');
   if (!settingsModal || !settingsForm) return;
 
-  settingsModal.querySelector('#settings-cancel')?.addEventListener('click',
-    () => settingsModal.classList.remove('show'));
-  document.getElementById('settings-cancel-2')?.addEventListener('click',
-    () => settingsModal.classList.remove('show'));
-  settingsModal.addEventListener('click', e => {
-    if (e.target === settingsModal) settingsModal.classList.remove('show');
-  });
-
   settingsForm.addEventListener('submit', e => {
     e.preventDefault();
     const s = readSettingsForm();
@@ -45,66 +39,16 @@ export function bindSettingsModal() {
     refreshDictionaryLookup();
     settingsModal.classList.remove('show');
   });
-
-  // Credits modal (opened from the settings footer)
-  const creditsModal = document.getElementById('credits-modal');
-  if (creditsModal) {
-    document.getElementById('open-credits-btn')?.addEventListener('click',
-      () => creditsModal.classList.add('show'));
-    document.getElementById('close-credits-btn')?.addEventListener('click',
-      () => creditsModal.classList.remove('show'));
-    creditsModal.addEventListener('click', e => {
-      if (e.target === creditsModal) creditsModal.classList.remove('show');
-    });
-  }
 }
 
 /**
- * Reader-style top bar dropdowns (language + ⋯ menu). Mirrors the inline
- * script on the book page; the index top bar has no M/A/Ṭ ref buttons
+ * Reader-style top bar dropdowns (language + ⋯ menu). The
+ * index top bar has no M/A/Ṭ ref buttons
  * because no book is open.
  */
 export function bindTopbar() {
   const quick = initQuickSettings({ openFull: openSettings });
-  const langToggle = document.querySelector('.lang-dropdown__toggle');
-  const langMenu = document.querySelector('.lang-dropdown__menu');
-  if (langToggle && langMenu) {
-    const langFilter = langMenu.querySelector('.lang-dropdown__filter');
-    const langEmpty = langMenu.querySelector('.lang-dropdown__empty');
-    const langRows = [...langMenu.querySelectorAll('.lang-dropdown__list > li')];
-    const applyFilter = () => {
-      if (!langFilter) return;
-      const q = langFilter.value.trim().toLowerCase();
-      let visible = 0;
-      for (const li of langRows) {
-        const hit = !q || (li.dataset.search || li.textContent).toLowerCase().includes(q);
-        li.hidden = !hit;
-        if (hit) visible++;
-      }
-      if (langEmpty) langEmpty.hidden = visible !== 0;
-    };
-    langFilter?.addEventListener('input', applyFilter);
-    langMenu.addEventListener('click', (e) => e.stopPropagation());
-    const closeLang = () => {
-      langToggle.setAttribute('aria-expanded', 'false');
-      langMenu.classList.remove('open');
-    };
-    langToggle.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const willOpen = !langMenu.classList.contains('open');
-      langToggle.setAttribute('aria-expanded', String(willOpen));
-      langMenu.classList.toggle('open', willOpen);
-      if (willOpen) {
-        if (langFilter) { langFilter.value = ''; applyFilter(); }
-        langMenu.querySelector('.lang-dropdown__item.selected')
-          ?.scrollIntoView({ block: 'nearest' });
-        langFilter?.focus({ preventScroll: true });
-      }
-    });
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') closeLang();
-    });
-  }
+  bindLangMenu();
 
   const moreToggle = document.getElementById('more-btn');
   const moreMenu = document.getElementById('topbar-more-menu');
@@ -141,8 +85,6 @@ export function bindTopbar() {
   });
 
   document.addEventListener('click', () => {
-    langToggle?.setAttribute('aria-expanded', 'false');
-    langMenu?.classList.remove('open');
     moreToggle?.setAttribute('aria-expanded', 'false');
     moreMenu?.classList.remove('open');
   });

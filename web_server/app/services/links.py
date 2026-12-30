@@ -16,7 +16,7 @@ from ..utils.slugs import section_slug
 _SQLITE_MAX_VARS = 900  # keep comfortably under SQLite's 999 variable limit
 
 
-def load_section_book_links(conn, book_id, para_id, lang_code=None):
+def load_section_book_links(conn, book_id, para_id, lang_code=None, with_preview=True):
     """
     Return a flat list of book-link dicts for the section containing para_id.
 
@@ -28,14 +28,17 @@ def load_section_book_links(conn, book_id, para_id, lang_code=None):
           'preview': [ {para_id, line_id, pali, translation, is_target}, ... ],
         }
 
+    ``with_preview=False`` skips the sentences and leaves 'preview' empty: the
+    book page fetches one preview at a time, when its link is opened.
+
     All sentence / heading lookups are batched into a small number of queries.
     """
     cursor = conn.cursor()
 
-    # ── Section range ────────────────────────────────────────────────────
+    # ── Section range (the same one as toc.get_section_sentences) ────────
     cursor.execute('''
         SELECT para_id FROM headings
-        WHERE book_id = ? AND para_id > ? AND level < 10
+        WHERE book_id = ? AND para_id > ? AND level <= 6
         ORDER BY para_id ASC LIMIT 1
     ''', (book_id, para_id))
     next_row = cursor.fetchone()
@@ -60,6 +63,8 @@ def load_section_book_links(conn, book_id, para_id, lang_code=None):
 
     # ── Batch-fetch all preview sentences (Pāli) ─────────────────────────
     pali_map = {}
+    if not with_preview:
+        pair_clauses = []
     for i in range(0, len(pair_clauses), _SQLITE_MAX_VARS // 2):
         chunk = pair_clauses[i:i + (_SQLITE_MAX_VARS // 2)]
         params = pair_params[i * 2:(i + (_SQLITE_MAX_VARS // 2)) * 2]
@@ -153,3 +158,23 @@ def load_section_book_links(conn, book_id, para_id, lang_code=None):
         })
 
     return result
+
+
+def link_preview(conn, book_id, para_id, line_id, lang_code=None):
+    """The linked sentence with one line on each side, Pāli and translation."""
+    where = 'WHERE book_id = ? AND para_id = ? AND line_id BETWEEN ? AND ? ORDER BY line_id'
+    params = (book_id, para_id, line_id - 1, line_id + 1)
+    rows = conn.execute(f'SELECT line_id, pali FROM sentences {where}', params).fetchall()
+    translations = {}
+    trans_db = get_translation_db(lang_code) if lang_code and rows else None
+    if trans_db:
+        translations = {
+            r['line_id']: r['translation'] for r in
+            trans_db.execute(f'SELECT line_id, translation FROM sentences {where}', params)
+        }
+    return [{
+        'line_id': r['line_id'],
+        'pali': markdown_to_html(r['pali']) if r['pali'] else '',
+        'translation': markdown_to_html(translations.get(r['line_id']) or ''),
+        'is_target': r['line_id'] == line_id,
+    } for r in rows]

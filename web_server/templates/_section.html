@@ -1,0 +1,89 @@
+{#- One section of a book. The book page prints the opened section with these
+    macros and /api/book/<id>/flow prints the ones that follow it, so both are
+    always the same markup. Whitespace is trimmed: books repeat this a lot. -#}
+{%- from '_icons.html' import icon -%}
+
+{%- macro heading(item, url, tag, script, translation=None, nissaya=None) -%}
+{%- set el = 'a' if item.has_content else 'div' -%}
+<{{ el }} class="section-heading-link{{ '' if item.has_content else ' section-heading-empty' }}" data-level="{{ item.level }}"{% if item.has_content %} href="{{ url }}"{% endif %}>
+<{{ tag }} class="section-heading-label"><span class="section-heading-text pali-text" lang="pi" data-pali-script="{{ script }}">{{ item.display_title or item.title }}</span>
+{%- if translation %}<span class="section-heading-translation">{{ translation | safe }}</span>{% endif -%}
+{%- if nissaya %}<span class="section-heading-nissaya">{{ nissaya | safe }}</span>{% endif -%}
+</{{ tag }}></{{ el }}>
+{%- endmacro -%}
+
+{%- macro page_mark(system, label, page) -%}
+{%- if page %}<span class="page-num-badge" data-page-system="{{ system }}" title="{{ label }} {{ page }}">{{ label }} {{ page }}</span>{% endif -%}
+{%- endmacro -%}
+
+{#- A real link to the passage; book-links.js opens a preview on click. The
+    first three show, the rest wait behind the +N button. -#}
+{%- macro link_badge(link, base, hidden=False) -%}
+<a class="book-link-badge{{ ' book-link-badge--hidden' if hidden else '' }}" href="{{ base }}/book/{{ link.dst_book }}{{ '/' ~ link.dst_slug if link.dst_slug else '' }}#{{ link.dst_para }}-{{ link.dst_line }}" data-to="{{ link.dst_book }}|{{ link.dst_para }}|{{ link.dst_line }}" title="{{ link.dst_book_name }}">{{ link.word }}</a>
+{%- endmacro -%}
+
+{%- macro overview_text(overview) -%}
+{%- if overview.description %}<p class="section-overview-lead">{{ overview.description }}</p>{% endif -%}
+{%- endmacro -%}
+
+{#- The AI-written overview. On the section's own page it is printed openly, in
+    full (a long summary is only folded by CSS), for readers, crawlers and AI.
+    Further down the flow it is closed, so the text reads on without a break. -#}
+{%- macro overview(data, para_id, lead) -%}
+{%- if data and (data.description or data.summary) -%}
+{%- if lead -%}
+{%- set long = data.summary and data.summary | length > 420 -%}
+<section class="section-overview" aria-label="Overview of this section">
+<h3 class="section-overview-heading">Overview of this section</h3>
+{{- overview_text(data) }}
+{%- if data.summary %}
+<div class="section-overview-body{{ ' is-collapsed' if long else '' }}" id="overview-{{ para_id }}">
+{%- for para in data.summary.split('\n\n') if para.strip() %}<p>{{ para.strip() }}</p>{% endfor -%}
+</div>
+{%- if long %}<button type="button" class="section-overview-toggle" aria-expanded="false" aria-controls="overview-{{ para_id }}">Show the full summary</button>{% endif -%}
+{%- endif -%}
+</section>
+{%- else -%}
+<details class="section-overview section-overview--closed"><summary>Overview</summary>
+{{- overview_text(data) }}
+{%- if data.summary %}<div class="section-overview-body">{% for para in data.summary.split('\n\n') if para.strip() %}<p>{{ para.strip() }}</p>{% endfor %}</div>{% endif -%}
+</details>
+{%- endif -%}
+{%- endif -%}
+{%- endmacro -%}
+
+{%- macro section(view, base, script, study, lead=False) -%}
+{%- set item = view.section -%}
+<section class="section-block" id="para-{{ item.para_id }}" data-para-id="{{ item.para_id }}" data-url="{{ view.url }}">
+{{ heading(item, view.url, 'h1' if lead else 'h2', script, view.heading_translation, view.heading_nissaya) }}
+{%- if view.groups %}
+<div class="section-content open">
+{{- overview(view.overview, item.para_id, lead) }}
+{%- for para_id, sentences in view.groups %}
+<div class="para-group" data-para-id="{{ para_id }}"{% if para_id != item.para_id %} id="para-{{ para_id }}"{% endif %}>
+{%- if para_id in study %}<button type="button" class="study-icon" data-section-id="{{ para_id }}" aria-label="Open study guide" title="Open study guide">{{ icon('book', 18) }}</button>{% endif %}
+{%- for s in sentences %}
+<div class="sentence-row" id="p-{{ s.para_id }}-l-{{ s.line_id }}">
+<div class="pali-text" lang="pi" data-pali-script="{{ script }}">{{ s.pali | safe }}</div>
+{{- page_mark('vri', 'VRI', s.vripage) }}{{ page_mark('pts', 'PTS', s.ptspage) }}{{ page_mark('myanmar', 'Myanmar', s.mypage) }}{{ page_mark('thai', 'Thai', s.thaipage) }}
+{%- set links = view.links.get((s.para_id, s.line_id), []) %}
+{%- for link in links %}
+{{ link_badge(link, base, loop.index > 3) }}
+{%- endfor %}
+{%- if links | length > 3 %}
+<button type="button" class="book-link-more" aria-expanded="false" title="Show all {{ links | length }} cross-book links">+{{ links | length - 3 }}</button>
+{%- endif %}
+{%- if s.translation %}
+<div class="translation-text">{{ s.translation | safe }}</div>
+{%- endif %}
+{%- if s.nissaya %}
+<div class="nissaya-text">{{ s.nissaya | safe }}</div>
+{%- endif %}
+</div>
+{%- endfor %}
+</div>
+{%- endfor %}
+</div>
+{%- endif %}
+</section>
+{%- endmacro -%}

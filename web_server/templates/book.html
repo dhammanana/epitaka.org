@@ -1,4 +1,5 @@
 {% from '_icons.html' import icon %}
+{%- from '_section.html' import heading, section -%}
 <!DOCTYPE html>
 <html lang="{{ lang }}">
 <head>
@@ -32,6 +33,7 @@
   <script type="application/ld+json">{{ book_jsonld | tojson }}</script>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,400;0,600;1,400&family=DM+Sans:wght@400;500&family=Noto+Serif+Tamil:wght@400;700&family=Noto+Serif+KR:wght@400;700&display=swap" rel="stylesheet">
 
   {% include '_theme_boot.html' %}
@@ -42,17 +44,14 @@
   <link rel="icon" type="image/png" sizes="512x512" href="/static/icon.png">
   <link rel="apple-touch-icon" href="/static/icon.png">
 
-  {# ── Analytics (Cloudflare + Google): see _analytics.html ── #}
-
   <script>
     window.FIREBASE_CONFIG = {{ firebase_config | tojson }};
     window.BOOK_CONFIG = {
       bookId:  {{ book_id | tojson }},
       baseUrl: {{ base_url | tojson }},
       lang:    {{ lang | tojson }},
-      nissayaAvailable: {{ nissaya_available | default(false) | tojson }},
+      nissayaLabel: {{ (nissaya_label if nissaya_available else '') | tojson }},
       paraId:  {{ active_para_id | tojson }},
-      lineId:  {{ active_line_id | tojson }},
       bookref: {
         mula_ref:  {{ bookref.mula_ref  | tojson }},
         attha_ref: {{ bookref.attha_ref | tojson }},
@@ -64,7 +63,7 @@
   {% include '_analytics.html' %}
 </head>
 
-<body class="reader-page" script="{{ script }}" data-server-script="{{ script }}">
+<body class="reader-page" script="{{ script }}" data-server-script="{{ script }}" data-server-script="{{ script }}">
 
 <a href="#main-content" class="skip-link">Skip to content</a>
 
@@ -274,546 +273,37 @@
     <a href="{{ outline_url }}">{{ icon('outline', 16) }} Outline of {{ english_name or book_title }} — every section with its study guide</a>
   </div>
 
-  <article itemscope itemtype="https://schema.org/Book">
+  {% macro flow_link(link, dir, label) %}
+  <a class="flow-link flow-{{ dir }}" rel="{{ dir }}" href="{{ link.url }}"><small>{{ label }}</small><span class="pali-text" lang="pi" data-pali-script="{{ script }}">{{ link.title }}</span></a>
+  {%- endmacro %}
+
+  {% if active_view %}
+  {# ── One section, printed in full. reading-flow.js goes on loading the
+     sections around it while the reader scrolls; without script (and for
+     crawlers) the two links lead there. ── #}
+  {% if prev_link %}{{ flow_link(prev_link, 'prev', 'Previous') }}{% endif %}
+  <article class="reading-flow" itemscope itemtype="https://schema.org/Book">
     <meta itemprop="name" content="{{ english_name or book_title }}">
     <meta itemprop="inLanguage" content="pi">
-    {% for item in toc %}
-    {% set heading_display = item.display_title or item.title %}
-    <section class="section-block" id="para-{{ item.para_id }}"
-             data-para-id="{{ item.para_id }}" data-book-id="{{ book_id }}"
-             aria-label="{{ heading_display }}">
-
-      {# ── Section heading ── #}
-      {% set slug = (item.title | section_slug(item.para_id)) if item.title else '' %}
-      {% set section_url = base_url + '/' + lang + '/book/' + book_id + '/' + slug %}
-      {% set is_active = active_para_id == item.para_id %}
-
-      {# ── Which tag the title gets ──
-         A real heading only where the title heads this page's own content:
-         the open section, or every row on the book index page (where the
-         list itself is the content). Collapsed rows for other sections are
-         navigation to their own pages, so they stay spans. ── #}
-      {% if is_active %}
-        {% set htag = 'h1' %}
-      {% elif not active_para_id %}
-        {% set htag = 'h2' if item.level <= 4 else 'h3' %}
-      {% else %}
-        {% set htag = 'span' %}
-      {% endif %}
-
-      {% if item.has_content %}
-        {# ── Heading has real content — clickable link ── #}
-        <a href="{{ section_url }}" class="section-heading-link" data-level="{{ item.level }}">
-          <{{ htag }} class="section-heading-label">
-            <span class="section-heading-text pali-text" lang="pi" data-pali-script="{{ script }}">{{ heading_display }}</span>
-            {% if is_active and heading_translation %}
-            <span class="section-heading-translation">{{ heading_translation | safe }}</span>
-            {% endif %}
-            {% if is_active and heading_nissaya %}
-            <span class="section-heading-nissaya">{{ heading_nissaya | safe }}</span>
-            {% endif %}
-          </{{ htag }}>
-          <span class="chevron" aria-hidden="true">›</span>
-        </a>
-      {% else %}
-        {# ── Empty heading (no real content, e.g. parent-only) — not expandable but still a real heading for outline structure ── #}
-        <div class="section-heading-link section-heading-empty" data-level="{{ item.level }}">
-          <{{ htag }} class="section-heading-label">
-            <span class="section-heading-text pali-text" lang="pi" data-pali-script="{{ script }}">{{ heading_display }}</span>
-            {% if heading_translation %}
-            <span class="section-heading-translation">{{ heading_translation | safe }}</span>
-            {% endif %}
-            {% if heading_nissaya %}
-            <span class="section-heading-nissaya">{{ heading_nissaya | safe }}</span>
-            {% endif %}
-          </{{ htag }}>
-        </div>
-      {% endif %}
-
-      {# ── Section content: pre-rendered for SEO if this is the active section ── #}
-      <div class="section-content {% if is_active and section_has_content %}open{% endif %}"
-           {% if is_active and section_has_content %}aria-hidden="false"{% else %}aria-hidden="true"{% endif %}>
-
-        {% if is_active and section_content %}
-          {# ── Section overview (translator/description_builder.py)
-             The AI-written description and summary open the section, so a
-             reader gets the gist before the text and a crawler or AI reads
-             the whole overview straight from the HTML. Both are printed in
-             full — the folding is added by script, never by withholding the
-             text (see the overview script at the end of the page). ── #}
-          {% set overview_description = section_description.get('description', '') if section_description else '' %}
-          {% set overview_summary = section_description.get('summary', '') if section_description else '' %}
-          {% if overview_description or overview_summary %}
-          <section class="section-overview" aria-label="Overview of this section">
-            <h3 class="section-overview-heading">Overview of this section</h3>
-            <p class="section-overview-lead">{{ overview_description }}</p>
-            {% if overview_summary %}
-            <div class="section-overview-body" id="section-overview-body">
-              {% for para in overview_summary.split('\n\n') %}
-              {% if para.strip() %}<p>{{ para.strip() }}</p>{% endif %}
-              {% endfor %}
-            </div>
-            <button type="button" class="section-overview-toggle"
-                    id="section-overview-toggle" aria-expanded="true"
-                    aria-controls="section-overview-body" hidden>
-              Show the full summary
-            </button>
-            {% endif %}
-          </section>
-          {% endif %}
-
-          {# ── Inline outline of this section's numbered items ── #}
-          {% if section_outline %}
-          <div class="section-outline" aria-label="Outline of this section">
-            <!--<div class="section-outline-title">In this section</div>
-            <ol class="section-outline-list">
-              {% for o in section_outline %}
-              <li class="section-outline-item">
-                <a class="section-outline-link" href="#para-{{ o.para_id }}">
-                  <span class="section-outline-num">{{ loop.index }}</span>
-                  <span class="section-outline-text pali-text" lang="pi" data-pali-script="{{ script }}">{{ o.title or ('Section ' ~ o.para_id) }}</span>
-                </a>
-                {% if o.study_url %}
-                <a class="section-outline-study" href="{{ o.study_url }}" target="_blank" rel="noopener noreferrer"
-                   title="Study guide: {{ o.study_title }}" aria-label="Study guide">📖</a>
-                {% endif %}
-              </li>
-              {% endfor %}
-            </ol>-->
-            <a class="section-outline-more" href="{{ outline_url }}">Full outline of the book →</a>
-          </div>
-          {% endif %}
-
-          {# ── Group sentences by para_id with para-group wrappers ── #}
-          {% set ns = namespace(current_para=none) %}
-          {% for sentence in section_content %}
-            {% if ns.current_para != sentence.para_id %}
-              {% if ns.current_para is not none %}</div>{% endif %}
-              {% set ns.current_para = sentence.para_id %}
-              <div class="para-group" data-para-id="{{ sentence.para_id }}" id="para-{{ sentence.para_id }}">
-                {% if sentence.para_id in summary_map %}
-                <button type="button" class="study-icon"
-                        data-section-id="{{ sentence.para_id }}"
-                        aria-label="Open study guide"
-                        title="Open study guide">{{ icon('book', 18) }}</button>
-                {% endif %}
-            {% endif %}
-          <div class="sentence-row" id="p-{{ sentence.para_id }}-l-{{ sentence.line_id }}">
-            <div class="pali-text" lang="pi" data-pali-script="{{ script }}">{{ sentence.pali | safe }}</div>
-            {% if sentence.vripage %}<span class="page-num-badge" data-page-system="vri" title="VRI {{ sentence.vripage }}">VRI {{ sentence.vripage }}</span>{% endif %}
-            {% if sentence.ptspage %}<span class="page-num-badge" data-page-system="pts" title="PTS {{ sentence.ptspage }}">PTS {{ sentence.ptspage }}</span>{% endif %}
-            {% if sentence.mypage %}<span class="page-num-badge" data-page-system="myanmar" title="Myanmar {{ sentence.mypage }}">Myanmar {{ sentence.mypage }}</span>{% endif %}
-            {% if sentence.thaipage %}<span class="page-num-badge" data-page-system="thai" title="Thai {{ sentence.thaipage }}">Thai {{ sentence.thaipage }}</span>{% endif %}
-            {# ── Book-link badges right after the Pāli line (before the
-               translation). Lines can have dozens of cross-book links, so
-               only the first 3 are shown and the rest stay hidden behind a
-               +N more button (toggled by JS in the book-link-badge section
-               below). ── #}
-            {% set para_links = book_links_by_line.get(sentence.para_id, {}) %}
-            {% set line_links = para_links.get(sentence.line_id, []) %}
-            {% for link in line_links[:3] %}
-            <span class="book-link-badge" tabindex="0" role="button"
-                  data-link='{{ link | tojson }}'
-                  title="{{ link.dst_book_name }}">
-              {{ link.word }}
-            </span>
-            {% endfor %}
-            {% for link in line_links[3:] %}
-            <span class="book-link-badge book-link-badge--hidden"
-                  tabindex="0" role="button"
-                  data-link='{{ link | tojson }}'
-                  title="{{ link.dst_book_name }}">
-              {{ link.word }}
-            </span>
-            {% endfor %}
-            {% if line_links | length > 3 %}
-            <button type="button" class="book-link-more" aria-expanded="false"
-                    title="Show all {{ line_links | length }} cross-book links">
-              +{{ line_links | length - 3 }}
-            </button>
-            {% endif %}
-            {% if sentence.translation %}
-            <div class="translation-text">{{ sentence.translation | safe }}</div>
-            {% endif %}
-            {% if sentence.nissaya %}
-            <div class="nissaya-text">{{ sentence.nissaya | safe }}</div>
-            {% endif %}
-          </div>
-          {% endfor %}
-          {% if ns.current_para is not none %}</div>{% endif %}
-
-        {% else %}
-          {# ── Empty placeholder — JS will load on demand ── #}
-        {% endif %}
-      </div>
-    </section>
-    {% endfor %}
+{{ section(active_view, base_url ~ '/' ~ lang, script, summary_map, lead=True) }}
   </article>
+  {% if next_link %}{{ flow_link(next_link, 'next', 'Next') }}{% endif %}
+  <p class="flow-end"{% if next_link %} hidden{% endif %}>End of the book. <a href="{{ base_url }}/{{ lang }}/book/{{ book_id }}">All sections</a></p>
+  {% else %}
+  {# ── The book's own page: its contents, each a link to the section ── #}
+  <article class="book-contents" itemscope itemtype="https://schema.org/Book">
+    <meta itemprop="name" content="{{ english_name or book_title }}">
+    <meta itemprop="inLanguage" content="pi">
+{% for item in toc -%}
+<section class="section-block" id="para-{{ item.para_id }}" data-para-id="{{ item.para_id }}">
+{{- heading(item, base_url ~ '/' ~ lang ~ '/book/' ~ book_id ~ '/' ~ (item.title | section_slug(item.para_id)), 'h2' if item.level <= 4 else 'h3', script) -}}
+</section>
+{% endfor %}
+  </article>
+  {% endif %}
 </main>
 
-{% include '_settings_modal.html' %}
-
 <script type="module" src="{{ url_for('static', filename='js/book.bundle.js') }}?v={{ v }}"></script>
-
-<script>
-  // Deep-link fallback: jump to the section named in the URL even if the
-  // main module bundle fails to load. Runs as a classic script so it is
-  // independent of the bundle (Firebase, sidebar, …).
-  (function () {
-    try {
-      if (window.location.hash) return;
-      var cfg = window.BOOK_CONFIG || {};
-      if (!cfg.paraId) return;
-      var jump = function () {
-        var el = document.querySelector(
-          '.section-block[data-para-id="' + cfg.paraId + '"]');
-        if (el) el.scrollIntoView({ block: 'start' });
-      };
-      if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', function () {
-          requestAnimationFrame(jump);
-        });
-      } else {
-        requestAnimationFrame(jump);
-      }
-    } catch (e) { /* never break the page */ }
-  })();
-</script>
-
-<script>
-  (function () {
-    const creditsModal  = document.getElementById('credits-modal');
-    const openCredits   = document.getElementById('open-credits-btn');
-    const closeCredits  = document.getElementById('close-credits-btn');
-    const cancelBtn2    = document.getElementById('settings-cancel-2');
-    const settingsModal = document.getElementById('settings-modal');
-
-    openCredits.addEventListener('click', () => creditsModal.classList.add('show'));
-    closeCredits.addEventListener('click', () => creditsModal.classList.remove('show'));
-    creditsModal.addEventListener('click', e => {
-      if (e.target === creditsModal) creditsModal.classList.remove('show');
-    });
-    cancelBtn2.addEventListener('click', () => settingsModal.classList.remove('show'));
-
-    // Language dropdown toggle + live search filter
-    const langToggle = document.querySelector('.lang-dropdown__toggle');
-    const langMenu   = document.querySelector('.lang-dropdown__menu');
-    if (langToggle && langMenu) {
-      const langFilter = langMenu.querySelector('.lang-dropdown__filter');
-      const langEmpty  = langMenu.querySelector('.lang-dropdown__empty');
-      const langRows   = [...langMenu.querySelectorAll('.lang-dropdown__list > li')];
-      const applyLangFilter = () => {
-        if (!langFilter) return;
-        const q = langFilter.value.trim().toLowerCase();
-        let visible = 0;
-        for (const li of langRows) {
-          const hit = !q || (li.dataset.search || li.textContent).toLowerCase().includes(q);
-          li.hidden = !hit;
-          if (hit) visible++;
-        }
-        if (langEmpty) langEmpty.hidden = visible !== 0;
-      };
-      langFilter?.addEventListener('input', applyLangFilter);
-      langMenu.addEventListener('click', (e) => e.stopPropagation());
-      const closeLangMenu = () => {
-        langToggle.setAttribute('aria-expanded', 'false');
-        langMenu.classList.remove('open');
-      };
-      langToggle.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const willOpen = !langMenu.classList.contains('open');
-        langToggle.setAttribute('aria-expanded', String(willOpen));
-        langMenu.classList.toggle('open', willOpen);
-        if (willOpen) {
-          if (langFilter) { langFilter.value = ''; applyLangFilter(); }
-          // Scroll the selected language into view on open
-          langMenu.querySelector('.lang-dropdown__item.selected')
-            ?.scrollIntoView({ block: 'nearest' });
-          langFilter?.focus({ preventScroll: true });
-        }
-      });
-      document.addEventListener('click', closeLangMenu);
-      document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') closeLangMenu();
-      });
-    }
-
-    // ── Ref dropdown toggles (M / A / Ṭ) ────────────────
-    document.querySelectorAll('.ref-dropdown__toggle').forEach(btn => {
-      btn.addEventListener('click', function (e) {
-        e.stopPropagation();
-        const menu = this.nextElementSibling;
-        if (!menu) return;
-        const expanded = this.getAttribute('aria-expanded') === 'true';
-        this.setAttribute('aria-expanded', !expanded);
-        menu.classList.toggle('open');
-      });
-    });
-    // Close all ref dropdowns when clicking outside
-    document.addEventListener('click', () => {
-      document.querySelectorAll('.ref-dropdown__toggle').forEach(btn => {
-        btn.setAttribute('aria-expanded', 'false');
-        const menu = btn.closest('.ref-dropdown')?.querySelector('.ref-dropdown__menu');
-        if (menu) menu.classList.remove('open');
-      });
-    });
-
-    // ── Book-link popup ──────────────────────────────────
-    let _activeBlPopup = null;
-
-    document.querySelectorAll('.book-link-badge').forEach(badge => {
-      badge.addEventListener('click', function (e) {
-        e.stopPropagation();
-        closeBlPopup();
-
-        let link;
-        try { link = JSON.parse(this.dataset.link); } catch { return; }
-        if (!link) return;
-
-        const popup = document.createElement('div');
-        popup.className = 'book-link-popup';
-
-        // Header
-        const header = document.createElement('div');
-        header.className = 'blp-header';
-        header.textContent = link.dst_book_name;
-        popup.appendChild(header);
-
-        // Preview rows (pali + translation)
-        const preview = document.createElement('div');
-        preview.className = 'blp-preview';
-        if (link.preview) {
-          for (const row of link.preview) {
-            const rowEl = document.createElement('div');
-            rowEl.className = 'blp-row' + (row.is_target ? ' blp-target' : '');
-            if (row.pali) {
-              const paliEl = document.createElement('span');
-              paliEl.className = 'pali-text blp-pali';
-              paliEl.innerHTML = row.pali;
-              rowEl.appendChild(paliEl);
-            }
-            if (row.translation) {
-              const transEl = document.createElement('span');
-              transEl.className = 'translation-text blp-trans';
-              transEl.innerHTML = row.translation;
-              rowEl.appendChild(transEl);
-            }
-            preview.appendChild(rowEl);
-          }
-        }
-        popup.appendChild(preview);
-
-        // "Open book" button — hash-based deep-link (#para_id-line_id)
-        const baseUrl = window.BOOK_CONFIG?.baseUrl || '';
-        const lang    = window.BOOK_CONFIG?.lang    || 'en';
-        const slug    = link.dst_slug || '';
-        const dstPath = [lang, 'book', link.dst_book, slug].filter(Boolean).join('/');
-        const hash    = '#' + link.dst_para + '-' + link.dst_line;
-        const openBtn = document.createElement('a');
-        openBtn.className = 'blp-more-btn';
-        openBtn.href      = baseUrl + '/' + dstPath + hash;
-        openBtn.target    = '_blank';
-        openBtn.rel       = 'noopener noreferrer';
-        openBtn.textContent = 'Open ' + (link.dst_book_name || link.dst_book) + ' ↗';
-        popup.appendChild(openBtn);
-
-        document.body.appendChild(popup);
-        _activeBlPopup = popup;
-
-        // Position near the badge
-        const rect = this.getBoundingClientRect();
-        const scrollY = window.scrollY || document.documentElement.scrollTop;
-        const scrollX = window.scrollX || document.documentElement.scrollLeft;
-        let top  = rect.bottom + scrollY + 6;
-        let left = rect.left + scrollX;
-        const popW = 320;
-        if (left + popW > window.innerWidth + scrollX - 8) {
-          left = window.innerWidth + scrollX - popW - 8;
-        }
-        if (left < 8) left = 8;
-        popup.style.top  = top + 'px';
-        popup.style.left = left + 'px';
-
-        // Close on outside click or Escape
-        const closeHandler = function (ev) {
-          if (ev.type === 'keydown' && ev.key !== 'Escape') return;
-          if (ev.type === 'click' && (popup.contains(ev.target) || ev.target === badge)) return;
-          closeBlPopup();
-          document.removeEventListener('click', closeHandler);
-          document.removeEventListener('keydown', closeHandler);
-        };
-        setTimeout(() => {
-          document.addEventListener('click', closeHandler);
-          document.addEventListener('keydown', closeHandler);
-        }, 0);
-      });
-
-      badge.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          this.click();
-        }
-      });
-    });
-
-    function closeBlPopup() {
-      if (_activeBlPopup) {
-        _activeBlPopup.remove();
-        _activeBlPopup = null;
-      }
-    }
-
-    // ── Book-link "+N" more button ──────────────────────────────
-    // Reveals/collapses the hidden cross-book badges of the same sentence
-    // row. Hidden badges keep their normal click behavior once visible.
-    document.querySelectorAll('.book-link-more').forEach(btn => {
-      btn.addEventListener('click', function (e) {
-        e.stopPropagation();
-        // In paragraph mode the chips live in a per-line group, not inside
-        // the sentence row, so look in the nearest group first.
-        const scope = this.closest('.para-link-group') || this.closest('.sentence-row');
-        if (!scope) return;
-        const hidden = scope.querySelectorAll('.book-link-badge--hidden');
-        const n = hidden.length;
-        const expanded = this.getAttribute('aria-expanded') === 'true';
-        this.setAttribute('aria-expanded', expanded ? 'false' : 'true');
-        // The --hidden class itself carries display:none, so toggling it
-        // reveals/collapses the badges (expanded=false -> remove -> show).
-        hidden.forEach(h => h.classList.toggle('book-link-badge--hidden', expanded));
-        this.textContent = expanded ? '+' + n : '−' + n;
-      });
-      btn.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          this.click();
-        }
-      });
-    });
-  })();
-</script>
-
-  <!-- ── Study-guide popup ──────────────────────────────────────────────
-       Clicking the 📖 icon on a section opens its AI study guide in a
-       modal (fetched from /api/study/...). Every citation inside the
-       guide links back into the book reader in a NEW tab. -->
-  <script>
-  (function () {
-    const cfg = window.BOOK_CONFIG || {};
-    let _modal = null;
-
-    function closeStudyModal() {
-      if (_modal) { _modal.remove(); _modal = null; }
-    }
-
-    function esc(s) {
-      const d = document.createElement('div');
-      d.textContent = String(s == null ? '' : s);
-      return d.innerHTML;
-    }
-
-    async function openStudyModal(sectionId) {
-      closeStudyModal();
-      const modal = document.createElement('div');
-      modal.className = 'study-modal';
-      modal.setAttribute('role', 'dialog');
-      modal.setAttribute('aria-modal', 'true');
-      modal.setAttribute('aria-label', 'Study guide');
-      modal.innerHTML =
-        '<div class="study-modal-box">' +
-          '<div class="study-modal-header">' +
-            '<span class="study-modal-kicker">Study guide</span>' +
-            '<button type="button" class="modal-close-x" aria-label="Close">✕</button>' +
-          '</div>' +
-          '<div class="study-modal-body">' +
-            '<div class="study-loading">Loading study guide…</div>' +
-          '</div>' +
-          '<div class="study-modal-footer"></div>' +
-        '</div>';
-      document.body.appendChild(modal);
-      _modal = modal;
-
-      modal.querySelector('.modal-close-x').addEventListener('click', closeStudyModal);
-      modal.addEventListener('click', e => { if (e.target === modal) closeStudyModal(); });
-      const escHandler = e => { if (e.key === 'Escape') {
-        closeStudyModal(); document.removeEventListener('keydown', escHandler);
-      } };
-      document.addEventListener('keydown', escHandler);
-
-      const body   = modal.querySelector('.study-modal-body');
-      const footer = modal.querySelector('.study-modal-footer');
-      try {
-        const res = await fetch(
-          cfg.baseUrl + '/api/study/' + cfg.bookId + '/' + sectionId +
-          '?lang=' + encodeURIComponent(cfg.lang || 'en'));
-        if (!res.ok) throw new Error('not found');
-        const data = await res.json();
-        body.innerHTML =
-          (data.title ? '<h2 class="study-modal-title">' + esc(data.title) + '</h2>' : '') +
-          '<div class="study-content">' + data.content_html + '</div>';
-        if (data.url) {
-          const a = document.createElement('a');
-          a.className = 'study-full-link';
-          a.href      = data.url;
-          a.target    = '_blank';
-          a.rel       = 'noopener noreferrer';
-          a.textContent = 'Open full study guide ↗';
-          footer.appendChild(a);
-        }
-      } catch (err) {
-        body.innerHTML = '<p class="study-loading error">Study guide not available.</p>';
-      }
-    }
-
-    document.addEventListener('click', e => {
-      const icon = e.target.closest('.study-icon');
-      if (!icon) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const sid = icon.dataset.sectionId;
-      if (sid) openStudyModal(sid);
-    });
-    document.addEventListener('keydown', e => {
-      if ((e.key === 'Enter' || e.key === ' ') && e.target.classList &&
-          e.target.classList.contains('study-icon')) {
-        e.preventDefault();
-        const sid = e.target.dataset.sectionId;
-        if (sid) openStudyModal(sid);
-      }
-    });
-  })();
-  </script>
-
-  <!-- ── Mobile app banner ─────────────────────────────────────────────
-       A small dismissible banner (Android only for now) invites readers
-       to install/open the native app. Injected & styled by app-banner.js
-       from the book bundle — see APP_STORES there to add platforms. -->
-
-<script>
-  // ── Section overview ──────────────────────────────────────────────────
-  // The description and summary are printed in full above the section text
-  // (readable by people, crawlers and AI). A long summary is folded only
-  // here, after it has been rendered, so the whole text is always in the
-  // HTML; a short one is left exactly as it is.
-  (function () {
-    const body = document.getElementById('section-overview-body');
-    const toggle = document.getElementById('section-overview-toggle');
-    const card = document.querySelector('.section-overview');
-    if (!body || !toggle || !card) return;
-    const LIMIT = 360; // px of summary shown before the fold appears
-    if (body.scrollHeight <= LIMIT + 40) return;
-    card.classList.add('is-collapsible');
-    body.classList.add('is-collapsed');
-    body.style.maxHeight = LIMIT + 'px';
-    toggle.hidden = false;
-    toggle.setAttribute('aria-expanded', 'false');
-    toggle.addEventListener('click', () => {
-      const collapsed = body.classList.toggle('is-collapsed');
-      body.style.maxHeight = collapsed ? LIMIT + 'px' : '';
-      toggle.setAttribute('aria-expanded', String(!collapsed));
-      toggle.textContent = collapsed ? 'Show the full summary' : 'Show less';
-    });
-  })();
-</script>
 
 </body>
 </html>

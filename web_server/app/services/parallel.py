@@ -29,7 +29,8 @@ from .books import load_hierarchy
 LAYERS = (("mula", "mula_ref"), ("attha", "attha_ref"), ("tika", "tika_ref"))
 PAGE_COLUMNS = (("pts", "ptspage"), ("vri", "vripage"),
                 ("myanmar", "mypage"), ("thai", "thaipage"))
-MAX_PARAS = 40        # paragraphs per panel page
+CHUNK = 20            # paragraphs the panel loads at a time
+LINES = 1000          # a place in a book as one number: para_id * LINES + line_id
 _END = 999999999
 
 
@@ -228,49 +229,105 @@ def translations(lang, book_id, start, end):
         return {}
 
 
-def passage(conn, book_id, para_id, lang=None):
-    """One screenful of a book for the side panel, starting at para_id.
+def text_chunk(conn, book_id, index, lang=None):
+    """Paragraphs index*CHUNK … (index+1)*CHUNK-1 of a book, for the side panel.
 
-    Runs to the next heading or numbered paragraph, at most MAX_PARAS.
+    ``marks`` say which passage a paragraph belongs to: one for every heading
+    and numbered paragraph here, and first the one still open at the start.
+    ``prev`` / ``next`` are the neighbouring chunks that have text, or None.
     """
     if book_id not in load_hierarchy():
         return None
+    start, end = index * CHUNK, (index + 1) * CHUNK
     numbered, titled = _headings(conn, book_id)
-    titles = dict(titled)
-    numbers = dict(numbered)
-    breaks = sorted({*titles, *numbers})
-    start = para_id
-    while start - 1 in titles and start - 1 not in numbers:
-        start -= 1          # keep the headings that stand right above it
-    body = start            # the first paragraph that is not a heading
-    while body in titles and body not in numbers:
-        body += 1
-    i = bisect.bisect_right(breaks, body)
-    block_end = breaks[i] if i < len(breaks) else _END
-    end = min(block_end, body + MAX_PARAS)
-
+    number_paras = [p for p, _ in numbered]
+    numbers, titles = dict(numbered), dict(titled)
     rows = conn.execute(
         "SELECT para_id, line_id, pali FROM sentences WHERE book_id = ? "
         "AND para_id >= ? AND para_id < ? ORDER BY para_id, line_id",
         (book_id, start, end)).fetchall()
     translated = translations(lang, book_id, start, end)
 
-    i = bisect.bisect_left(breaks, start)
-    prev = max(breaks[i - 1], start - MAX_PARAS) if i else None
-    more = conn.execute("SELECT 1 FROM sentences WHERE book_id = ? AND para_id >= ? LIMIT 1",
-                        (book_id, end)).fetchone()
-    j = bisect.bisect_right([p for p, _ in numbered], body) - 1
+    breaks = sorted({*titles, *numbers})
+    lo, hi = bisect.bisect_right(breaks, start), bisect.bisect_left(breaks, end)
+    marks = []
+    for para in breaks[max(0, lo - 1):hi]:
+        i = bisect.bisect_right(number_paras, para) - 1
+        marks.append({"para": para, "numbered": para in numbers,
+                      "number": _span(conn, book_id, *numbered[i]) if i >= 0 else "",
+                      "slug": _slug_at(titled, para)})
+
+    before = conn.execute("SELECT MAX(para_id) FROM sentences WHERE book_id = ? AND para_id < ?",
+                          (book_id, start)).fetchone()[0]
+    after = conn.execute("SELECT MIN(para_id) FROM sentences WHERE book_id = ? AND para_id >= ?",
+                         (book_id, end)).fetchone()[0]
     return {
-        "book_id": book_id,
-        "start": start,
-        "number": _span(conn, book_id, *numbered[j]) if j >= 0 else "",
-        "slug": _slug_at(titled, body),
-        "prev": prev,
-        "next": end if more else None,
+        "index": index,
+        "prev": None if before is None else before // CHUNK,
+        "next": None if after is None else after // CHUNK,
+        "marks": marks,
         "lines": [{
             "para": r["para_id"],
+            "line": r["line_id"],
             "title": r["para_id"] in titles and r["para_id"] not in numbers,
             "pali": markdown_to_html(r["pali"]) if r["pali"] else "",
             "translation": markdown_to_html(translated.get((r["para_id"], r["line_id"]), "")),
         } for r in rows],
     }
+
+
+def sync_map(conn, book_a, book_b):
+    """Which line of book_b goes with which line of book_a, for scrolling both.
+
+    A flat list a1, b1, a2, b2, … of places (para_id * LINES + line_id) that
+    never runs backwards in either book. It is the heaviest such chain through
+    the word links (book_links): a commentary explains its text in order, while
+    the stray links of common words ("me", "evaṃ") point everywhere. A link
+    weighs more the longer its word is and the fewer lines it could mean.
+    Paragraph numbers that occur once in both books are added as firm points,
+    which also covers books without word links.
+    """
+    links = [(r[0], r[1], r[2]) for r in conn.execute(
+        # The links run from a text to its commentary: look in both directions.
+        f"SELECT src_para * {LINES} + src_line, dst_para * {LINES} + dst_line, word "
+        "FROM book_links WHERE src_book = ? AND dst_book = ? UNION ALL "
+        f"SELECT dst_para * {LINES} + dst_line, src_para * {LINES} + src_line, word "
+        "FROM book_links WHERE dst_book = ? AND src_book = ?",
+        (book_a, book_b, book_a, book_b))]
+    from_a = Counter((a, word) for a, _, word in links)
+    from_b = Counter((b, word) for _, b, word in links)
+    weight = Counter()
+    for a, b, word in links:
+        weight[a, b] += min(len(word), 20) / (from_a[a, word] * from_b[b, word])
+
+    places = []
+    for book in (book_a, book_b):
+        by_number = defaultdict(list)
+        for para, number in _headings(conn, book)[0]:
+            by_number[number].append(para)
+        places.append({n: p[0] for n, p in by_number.items() if len(p) == 1})
+    for number, para in places[0].items():
+        if number in places[1]:
+            weight[para * LINES + 1, places[1][number] * LINES + 1] += 10
+
+    # Heaviest non-decreasing chain; a Fenwick tree keeps the best one that
+    # ends at or before each place of book_b.
+    points = sorted(weight)
+    rank = {b: i for i, b in enumerate(sorted({b for _, b in points}), 1)}
+    best = [(0, -1)] * (len(rank) + 1)
+    previous = []
+    for n, point in enumerate(points):
+        i, top = rank[point[1]], (0, -1)
+        while i:
+            top = max(top, best[i])
+            i &= i - 1
+        previous.append(top[1])
+        chain, i = (top[0] + weight[point], n), rank[point[1]]
+        while i < len(best):
+            best[i] = max(best[i], chain)
+            i += i & -i
+    n, chain = max(best)[1], []
+    while n >= 0:
+        chain.append(points[n])
+        n = previous[n]
+    return [place for point in reversed(chain) for place in point]

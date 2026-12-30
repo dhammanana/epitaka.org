@@ -1,54 +1,262 @@
 /**
  * parallel-panel.js
- * The root text, commentary or sub-commentary beside the open passage. The
- * M / A / Ṭ buttons (keys m, a, t) open it; it follows the paragraph being
- * read. On phones it is a sheet over the lower half of the page.
+ * The root text, commentary and sub-commentary beside the open book. The
+ * M / A / Ṭ buttons (keys m, a, t) each open and close a column; two fit
+ * beside the text on a wide screen, one on a small one. On phones it is a
+ * sheet over the lower half of the page.
+ *
+ * The columns scroll together: the one the reader scrolls leads, and the
+ * others go to the lines that are linked to it word by word. The lock (key x)
+ * lets each one scroll on its own.
  *
  * Without an open section, or with ⌘/Ctrl held, the buttons stay plain links.
  */
-import { esc } from './libs/util.js';
 import { icon } from './libs/icons.js';
 import { addShortcuts } from './shortcuts.js';
-import { loadSettings } from './settings.js';
-import { attachPaliClickListeners } from './dictionary.js';
-import { currentParagraph, itemAt, onParagraphChange, pageUrl, sectionContext, setCurrentParagraph } from './section-context.js';
+import { createColumn } from './parallel-column.js';
+import { createMainText, keyOf, matchingLine } from './parallel-sync.js';
+import { currentParagraph, currentSection, itemAt, onParagraphChange, pageUrl, sectionContext, sectionOf, setCurrentParagraph } from './section-context.js';
 
-const { baseUrl, lang, paraId } = window.BOOK_CONFIG;
 const LAYERS = {
-  mula:  { letter: 'M', name: 'Mūla', hint: 'root text' },
-  attha: { letter: 'A', name: 'Aṭṭhakathā', hint: 'commentary' },
-  tika:  { letter: 'Ṭ', name: 'Ṭīkā', hint: 'sub-commentary' },
+  mula:  { id: 'mula', name: 'Mūla', hint: 'root text' },
+  attha: { id: 'attha', name: 'Aṭṭhakathā', hint: 'commentary' },
+  tika:  { id: 'tika', name: 'Ṭīkā', hint: 'sub-commentary' },
 };
-const KEY = 'epitaka_parallel'; // { layer, books: {layer: id} }, per tab
+const KEY = 'epitaka_parallel';           // { layers, books: {layer: id} }, per tab
+const LOCK_KEY = 'epitaka_parallel_lock'; // 'off' when the columns scroll separately
+const PHONE = 768;
+const TWO_COLUMNS = 928;                  // room for the text and two columns, see ui.css
+const READING_LINE = 150;                 // on phones, where no column stands beside the text
 
 const remembered = () => { try { return JSON.parse(sessionStorage.getItem(KEY)) || {}; } catch { return {}; } };
 const remember = state => { try { sessionStorage.setItem(KEY, JSON.stringify(state)); } catch { /* private mode */ } };
 
-export function initParallelPanel() {
+/* ── Width: drag the line between the text and the panel ── */
+
+// Share of the window in %, for every book; one for each number of columns.
+const widthKey = () => `epitaka_parallel_width${document.body.classList.contains('par-two') ? '_2' : ''}`;
+
+// The limits that keep both sides readable are in ui.css (--par-w).
+function setWidth(share) {
+  if (Number.isFinite(share)) document.body.style.setProperty('--par-share', `${Math.min(100, Math.max(0, share))}vw`);
+  else document.body.style.removeProperty('--par-share'); // back to the usual width
+}
+
+function restoreWidth() {
+  let share = NaN;
+  try { share = parseFloat(localStorage.getItem(widthKey())); } catch { /* private mode */ }
+  setWidth(share);
+}
+
+/** Change the layout; the paragraph being read stays where it is. */
+function keepPlace(change, anchor = currentParagraph()) {
+  const before = anchor?.getBoundingClientRect().top;
+  change();
+  if (anchor) window.scrollBy({ top: anchor.getBoundingClientRect().top - before, behavior: 'instant' });
+}
+
+function bindResize(panel) {
+  const handle = panel.querySelector('.par-resize');
+  const share = px => (px / window.innerWidth) * 100;
+
+  function resize(value, anchor) {
+    keepPlace(() => setWidth(value), anchor);
+    handle.setAttribute('aria-valuenow', String(Math.round(share(panel.offsetWidth))));
+  }
+  function save() {
+    try { localStorage.setItem(widthKey(), share(panel.offsetWidth).toFixed(2)); } catch { /* private mode */ }
+  }
+
+  handle.addEventListener('pointerdown', e => {
+    if (e.button) return;
+    e.preventDefault();
+    handle.setPointerCapture(e.pointerId);
+    const grip = e.clientX - panel.getBoundingClientRect().left;
+    const anchor = currentParagraph();
+    let moved = false;
+    document.body.classList.add('par-resizing');
+    const move = ev => { moved = true; resize(share(window.innerWidth - ev.clientX + grip), anchor); };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('lostpointercapture', () => {
+      handle.removeEventListener('pointermove', move);
+      document.body.classList.remove('par-resizing');
+      if (moved) save();
+    }, { once: true });
+  });
+  handle.addEventListener('dblclick', () => {
+    resize(null);
+    try { localStorage.removeItem(widthKey()); } catch { /* private mode */ }
+  });
+  handle.addEventListener('keydown', e => {
+    const step = { ArrowLeft: 24, ArrowRight: -24 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    e.stopPropagation(); // the arrows also turn sections
+    resize(share(panel.offsetWidth + step));
+    save();
+  });
+}
+
+/** @param {(dir: 'next'|'prev') => Promise<boolean>} loadMore  adds sections to the main text */
+export function initParallelPanel(loadMore) {
   const buttons = Object.keys(LAYERS).flatMap(layer =>
     [...document.querySelectorAll(`.ref-btn--${layer}, .topbar-more__ref-btn--${layer}`)].map(el => [layer, el]));
   if (!buttons.length) return;
 
-  let context = null;
+  let context = null;          // of the section being read
   let panel = null;
-  let layer = null;            // the open layer, null = closed
+  let columns = [];            // open, in the order of LAYERS
   let picked = remembered().books || {};
-  let shown = null;            // key of the passage asked for last
-  let passage = null;
-  let aborter = null;
+  let locked = true;
+  try { locked = localStorage.getItem(LOCK_KEY) !== 'off'; } catch { /* private mode */ }
 
-  const isOpen = () => layer !== null;
-  const readingPara = () => Number(currentParagraph()?.dataset.paraId) || paraId;
-  const layerBooks = () => context.books.filter(b => b.layer === layer);
+  const main = createMainText(loadMore);
+  let lead = main;             // the text the reader scrolls; the others follow
+  let active = null;           // the column used last, for the , . g keys
 
-  /** Where the reader is, in the open layer: { book, target }. */
-  function destination() {
-    const targets = itemAt(context, readingPara())?.targets || {};
-    const books = layerBooks();
-    const book = books.find(b => b.book_id === picked[layer])
-      || books.find(b => targets[b.book_id]?.exact)
-      || books.find(b => targets[b.book_id]) || books[0];
-    return { book, target: targets[book.book_id] };
+  const isOpen = () => columns.length > 0;
+  const columnOf = layer => columns.find(c => c.layer === layer);
+  const readingPara = () => Number(currentParagraph()?.dataset.paraId) || currentSection();
+  const save = () => remember({ layers: columns.map(c => c.layer), books: picked });
+
+  function columnLimit() {
+    const pinned = document.body.matches('.sb-pinned.sb-drawer-open');
+    const sidebar = pinned ? parseFloat(getComputedStyle(document.body).getPropertyValue('--sb-width')) || 0 : 0;
+    return window.innerWidth - sidebar >= TWO_COLUMNS ? 2 : 1;
+  }
+
+  /* ── Scrolling together ── */
+
+  /** The height on screen at which the texts are compared. */
+  const readingLine = text => (text !== main ? text.top()
+    : window.innerWidth < PHONE ? READING_LINE : columns[0].top());
+
+  function placeOf(text) {
+    const y = readingLine(text);
+    const line = text.lineAt(y + 6);
+    return line && { key: line.key, y };
+  }
+
+  let last = null;             // "book:key" the others were last sent to
+  let held = null;             // scroll position at which a chosen line counts
+
+  /**
+   * Bring the other texts to the lines that go with a line of the leading one.
+   * With the lock off only a column that was just opened is brought there.
+   */
+  function sync({ place = placeOf(lead), force = false } = {}) {
+    if (!isOpen() || !place) return;
+    const others = [main, ...columns].filter(t => t !== lead && t.book && (locked || t.unplaced));
+    const id = `${lead.book}:${place.key}`;
+    if (!others.length || (!force && id === last && !others.some(t => t.unplaced))) return;
+    last = id;
+
+    const again = () => sync({ place: held === null ? undefined : place, force: true });
+    const keys = new Map([[lead, place.key]]);
+    const waiting = new Set();
+    // Straight from the leading text, else by way of a text already placed.
+    for (const direct of [true, false]) {
+      for (const text of others) {
+        if (keys.has(text) || waiting.has(text)) continue;
+        for (const [from, key] of direct ? [[lead, place.key]] : [...keys]) {
+          const match = matchingLine(from.book, text.book, key, again);
+          if (match === undefined) waiting.add(text);
+          else if (match !== null) keys.set(text, match);
+          if (match !== null) break;
+        }
+      }
+    }
+    if (locked) lead.mark(place.key);
+    for (const text of others) {
+      if (keys.has(text)) {
+        text.reveal(keys.get(text), text === main ? mainHeight(place.y) : place.y);
+        text.unplaced = false;
+      } else if (text.unplaced && !waiting.has(text)) {
+        openUnlinked(text);
+      }
+    }
+  }
+
+  /** Keep the line in sight: below the top bar, above the sheet on a phone. */
+  const mainHeight = y => (window.innerWidth < PHONE ? READING_LINE
+    : Math.max(columns[0].top(), Math.min(y, window.innerHeight - 160)));
+
+  /** Nothing links the two books: the same paragraph number, or the start. */
+  function openUnlinked(column) {
+    const target = itemAt(context, readingPara())?.targets[column.book];
+    column.reveal(keyOf(target?.para || 0, 0), column.top());
+    column.unplaced = false;
+  }
+
+  let queued = false;
+  function queueSync() {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; sync(); });
+  }
+
+  window.addEventListener('scroll', () => {
+    if (!isOpen() || lead !== main) return;
+    if (held !== null && Math.abs(window.scrollY - held) < 2) return;
+    held = null;
+    queueSync();
+  }, { passive: true });
+
+  function setLead(text) {
+    text.stop(); // the reader takes over from a movement still going on
+    held = null;
+    if (text !== main) active = text;
+    lead = text;
+  }
+
+  // Whatever the reader scrolls or touches leads. The buttons around the
+  // columns do not count.
+  const SCROLL_KEYS = /^(Arrow(Up|Down)|Page(Up|Down)|Home|End| |Enter)$/;
+  for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
+    document.addEventListener(type, e => {
+      if (!isOpen() || (type === 'keydown' && !SCROLL_KEYS.test(e.key))) return;
+      const inside = e.target.closest?.('.par');
+      if (!inside) setLead(main);
+      else if (e.target.closest('.par-body')) setLead(columnOf(e.target.closest('.par-col').dataset.column));
+    }, { capture: true, passive: true });
+  }
+
+  /** A line the reader clicked: the others come to it, at its height. */
+  function syncToLine(text, line) {
+    if (!locked || !line) return;
+    setLead(text);
+    if (text === main) held = window.scrollY;
+    sync({ place: { key: line.key, y: line.el.getBoundingClientRect().top }, force: true });
+  }
+  const plainClick = e => !e.target.closest('a, button, input, select') && window.getSelection().isCollapsed;
+
+  function setLocked(on) {
+    locked = on;
+    try { localStorage.setItem(LOCK_KEY, on ? 'on' : 'off'); } catch { /* private mode */ }
+    markButtons();
+    if (on) { chooseBooks(); sync({ force: true }); return; }
+    for (const text of [main, ...columns]) { text.stop(); text.mark(null); }
+    columns.forEach(c => c.note(''));
+  }
+
+  /* ── Which book each column shows ── */
+
+  /** The volume that explains the paragraph being read, unless one was picked. */
+  function chooseBooks() {
+    const item = itemAt(context, readingPara());
+    const targets = item?.targets || {};
+    for (const column of columns) {
+      const books = context.books.filter(b => b.layer === column.layer);
+      const book = books.find(b => b.book_id === picked[column.layer])
+        || books.find(b => targets[b.book_id]?.exact)
+        || books.find(b => targets[b.book_id])
+        || books.find(b => b.book_id === column.book) || books[0];
+      if (book.book_id !== column.book) column.setBook(book, books);
+      const target = targets[book.book_id];
+      column.note(!item || target?.exact ? ''
+        : target ? `No separate passage for § ${item.number}. Showing the nearest one before it, § ${target.number}.`
+          : `No passage for § ${item.number} was found in this book.`);
+    }
   }
 
   /* ── Panel ── */
@@ -58,162 +266,109 @@ export function initParallelPanel() {
     panel.className = 'par';
     panel.id = 'parallel-panel';
     panel.tabIndex = -1;
+    panel.setAttribute('aria-label', 'Related books beside the text');
     panel.innerHTML = `
+      <div class="par-resize" role="separator" aria-orientation="vertical" tabindex="0"
+           aria-label="Width of the panel" title="Drag to change the width, double-click to reset"></div>
       <div class="par-head">
-        <div class="par-layers">${Object.entries(LAYERS)
-          .filter(([id]) => buttons.some(([l]) => l === id))
-          .map(([id, l]) => `<button type="button" class="layer-${id}" data-layer="${id}" title="${l.name}, ${l.hint}">${l.name}</button>`).join('')}</div>
+        <div class="par-layers">${Object.values(LAYERS)
+          .filter(({ id }) => buttons.some(([l]) => l === id))
+          .map(({ id, name, hint }) => `<button type="button" class="layer-${id}" data-layer="${id}" title="${name}, ${hint}">${name}</button>`).join('')}</div>
+        <button type="button" class="par-lock"></button>
         <button type="button" class="par-close" aria-label="Close" title="Close (Esc)">${icon('close', 18)}</button>
       </div>
-      <div class="par-where"></div>
-      <div class="par-body" tabindex="0"></div>`;
+      <div class="par-cols"></div>`;
     document.body.appendChild(panel);
+    bindResize(panel);
     panel.addEventListener('click', e => {
       const tab = e.target.closest('[data-layer]');
-      const go = e.target.closest('[data-go]');
-      if (tab) open(tab.dataset.layer);
-      else if (go) turn(go.dataset.go);
-      else if (e.target.closest('.par-close')) close();
-      else if (e.target.closest('.par-retry')) follow(true);
-    });
-    panel.addEventListener('change', e => {
-      if (!e.target.matches('.par-book')) return;
-      picked = { ...picked, [layer]: e.target.value };
-      remember({ layer, books: picked });
-      follow(true);
+      const column = columnOf(e.target.closest('.par-col')?.dataset.column);
+      if (tab) toggle(tab.dataset.layer);
+      else if (e.target.closest('.par-lock')) setLocked(!locked);
+      else if (e.target.closest('.par-close')) closeAll();
+      else if (!column) return;
+      else if (e.target.closest('.par-retry')) column.retry();
+      else if (e.target.closest('[data-go]')) turn(column, e.target.closest('[data-go]').dataset.go);
+      else if (plainClick(e)) syncToLine(column, column.lineOf(e.target));
     });
   }
 
   function markButtons() {
-    for (const [l, el] of buttons) el.classList.toggle('is-open', l === layer);
-    panel?.querySelectorAll('[data-layer]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.layer === layer)));
+    for (const [l, el] of buttons) el.classList.toggle('is-open', !!columnOf(l));
+    panel.querySelectorAll('[data-layer]').forEach(b => b.setAttribute('aria-pressed', String(!!columnOf(b.dataset.layer))));
+    const lock = panel.querySelector('.par-lock');
+    lock.setAttribute('aria-pressed', String(locked));
+    lock.setAttribute('aria-label', 'Scroll together');
+    lock.title = locked ? 'The texts scroll together. Click to scroll each one separately (x)'
+      : 'Each text scrolls separately. Click to scroll them together (x)';
+    lock.innerHTML = icon(locked ? 'lock' : 'unlock', 18);
   }
 
-  function renderHead(book, target) {
-    const books = layerBooks();
-    const reading = itemAt(context, readingPara());
-    const name = b => esc(b.name);
-    const url = target ? pageUrl(book.book_id, target.slug, target.para) : pageUrl(book.book_id);
-    panel.setAttribute('aria-label', `${LAYERS[layer].name} beside the text`);
-    panel.querySelector('.par-where').innerHTML = `
-      <div class="par-row">
-        ${books.length > 1
-          ? `<select class="par-book" aria-label="Book">${books.map(b =>
-              `<option value="${esc(b.book_id)}" ${b === book ? 'selected' : ''}>${name(b)}</option>`).join('')}</select>`
-          : `<span class="par-name pali-text">${name(book)}</span>`}
-        ${target ? `<span class="par-num">§ ${esc(target.number)}</span>` : ''}
-        <button type="button" class="par-btn" data-go="prev" aria-label="Previous passage" title="Previous passage (,)">${icon('left', 18)}</button>
-        <button type="button" class="par-btn" data-go="next" aria-label="Next passage" title="Next passage (.)">${icon('right', 18)}</button>
-        <a class="par-btn" href="${esc(url)}" aria-label="Open this book" title="Open this book here">${icon('external', 17)}</a>
-      </div>
-      ${target && !target.exact ? `<p class="par-note">No separate passage for § ${esc(reading.number)}. Showing the nearest one before it, § ${esc(target.number)}.</p>` : ''}`;
+  function turn(column, dir) {
+    if (!column) return;
+    setLead(column);
+    column.turn(dir);
   }
 
-  const body = () => panel.querySelector('.par-body');
-
-  function renderPassage(data) {
-    const s = loadSettings(lang);
-    const hidden = on => (on ? '' : ' style="display:none"');
-    body().innerHTML = data.lines.map((l, i) => {
-      const first = i === 0 || data.lines[i - 1].para !== l.para;
-      return `<div class="par-line${l.title ? ' par-title' : ''}${first ? ' par-first' : ''}">
-        ${l.pali ? `<div class="pali-text" lang="pi"${hidden(s.pali || l.title || !l.translation)}>${l.pali}</div>` : ''}
-        ${l.translation ? `<div class="translation-text"${hidden(s.translation || l.title)}>${l.translation}</div>` : ''}
-      </div>`;
-    }).join('') + (data.next ? '<button type="button" class="par-more" data-go="next">Continue</button>' : '');
-    body().scrollTop = 0;
-    attachPaliClickListeners(body());
-    const number = panel.querySelector('.par-num');
-    if (number && data.number) number.textContent = `§ ${data.number}`;
-    panel.querySelector('[data-go="prev"]').disabled = !data.prev;
-    panel.querySelector('[data-go="next"]').disabled = !data.next;
-    const link = panel.querySelector('a.par-btn');
-    link.href = pageUrl(data.book_id, data.slug, data.start);
-  }
-
-  async function load(book, para) {
-    aborter?.abort();
-    aborter = new AbortController();
-    const { signal } = aborter;
-    shown = `${book}:${para}`;
-    passage = null;
-    body().setAttribute('aria-busy', 'true');
-    try {
-      const res = await fetch(`${baseUrl}/api/book/${encodeURIComponent(book)}/passage/${para}?lang=${encodeURIComponent(lang)}`, { signal });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      if (signal.aborted) return;
-      passage = data;
-      renderPassage(data);
-    } catch {
-      if (signal.aborted) return;
-      shown = null;
-      body().innerHTML = '<p class="par-empty">The passage could not be loaded. <button type="button" class="par-retry">Try again</button></p>';
-    }
-    body().removeAttribute('aria-busy');
-  }
-
-  /** Show the passage for the paragraph being read. */
-  function follow(force = false) {
-    if (!isOpen() || !context) return;
-    const { book, target } = destination();
-    const key = target ? `${book.book_id}:${target.para}` : `${book.book_id}:none`;
-    // Several numbers can lead to one passage: the note changes, the text stays.
-    const reading = `${key}:${target?.exact ? '' : itemAt(context, readingPara())?.number}`;
-    if (!force && reading === panel.dataset.reading) return;
-    const sameText = !force && target && panel.dataset.key === key;
-    panel.dataset.reading = reading;
-    panel.dataset.key = key;
-    renderHead(book, target);
-    if (sameText) { if (passage) renderPassage(passage); return; }
-    if (target) { load(book.book_id, target.para); return; }
-    aborter?.abort();
-    passage = null;
-    body().removeAttribute('aria-busy');
-    body().innerHTML = `<p class="par-empty">No matching passage was found in this book.
-      <a href="${esc(pageUrl(book.book_id))}">Open the book</a></p>`;
-    panel.querySelectorAll('[data-go]').forEach(b => { b.disabled = true; });
-  }
-
-  function turn(dir) {
-    if (!passage?.[dir]) return;
-    delete panel.dataset.key; // reading on: the next paragraph brings the panel back
-    load(passage.book_id, passage[dir]);
-  }
-
-  async function open(next) {
-    layer = next;
-    remember({ layer, books: picked });
-    if (!panel) build();
-    // Keep the paragraph being read in place while the text gets narrower.
-    const anchor = currentParagraph();
-    const before = anchor?.getBoundingClientRect().top;
-    document.body.classList.add('par-open');
-    if (anchor) window.scrollBy({ top: anchor.getBoundingClientRect().top - before, behavior: 'instant' });
+  /** Put the open columns in the panel and make room for them. */
+  function layout() {
+    keepPlace(() => {
+      document.body.classList.toggle('par-open', isOpen());
+      document.body.classList.toggle('par-two', columns.length > 1);
+      restoreWidth();
+      const box = panel.querySelector('.par-cols');
+      // Moving a column would lose its scroll position: only add and remove.
+      [...box.children].forEach(el => { if (!columns.some(c => c.root === el)) el.remove(); });
+      columns.forEach((c, i) => { if (box.children[i] !== c.root) box.insertBefore(c.root, box.children[i] || null); });
+    });
     markButtons();
+    save();
+  }
+
+  async function open(...layers) {
+    if (!panel) build();
+    for (const layer of layers) {
+      if (columnOf(layer)) continue;
+      columns = columns.slice(0, columnLimit() - 1);
+      const column = createColumn(LAYERS[layer], {
+        onScroll: () => { if (lead === column) queueSync(); },
+        onPick: book => {
+          picked = { ...picked, [layer]: book };
+          save();
+          if (context) { chooseBooks(); sync(); }
+        },
+      });
+      const order = Object.keys(LAYERS);
+      columns = [...columns, column].sort((a, b) => order.indexOf(a.layer) - order.indexOf(b.layer));
+      active = column;
+    }
+    if (!columns.includes(lead)) lead = main;
+    layout();
     if (!context) {
-      body().setAttribute('aria-busy', 'true');
-      try { context = await sectionContext(); } catch {
-        body().removeAttribute('aria-busy');
-        body().innerHTML = '<p class="par-empty">The passage could not be loaded. Close this panel and open it again.</p>';
+      try { context = await sectionContext(sectionOf(currentParagraph())); } catch { /* told below */ }
+      if (!context) {
+        columns.forEach(c => c.fail('The text could not be loaded. Close this panel and open it again.'));
         return;
       }
     }
-    if (isOpen()) follow(true);
+    chooseBooks();
+    sync({ force: true });
   }
 
-  function close() {
-    layer = null;
-    remember({ books: picked });
-    aborter?.abort();
-    const anchor = currentParagraph();
-    const before = anchor?.getBoundingClientRect().top;
-    document.body.classList.remove('par-open');
-    if (anchor) window.scrollBy({ top: anchor.getBoundingClientRect().top - before, behavior: 'instant' });
-    markButtons();
+  function closeColumns(gone) {
+    columns = columns.filter(c => !gone.includes(c));
+    if (lead !== main && !columns.includes(lead)) lead = main;
+    if (!columns.includes(active)) active = columns[0] || null;
+    if (!isOpen()) { main.stop(); main.mark(null); }
+    layout();
   }
+  const closeAll = () => closeColumns(columns);
+  const toggle = l => (columnOf(l) ? closeColumns([columnOf(l)]) : open(l));
 
-  const toggle = l => (layer === l ? close() : open(l));
+  // Two columns no longer fit: the text keeps its room.
+  window.addEventListener('resize', () => {
+    if (columns.length > columnLimit()) closeColumns(columns.slice(1));
+  });
 
   /* ── The M / A / Ṭ buttons ── */
 
@@ -232,7 +387,7 @@ export function initParallelPanel() {
     }
   }
 
-  if (paraId && document.querySelector('.section-content.open .para-group')) {
+  if (currentSection()) {
     document.addEventListener('click', e => {
       if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const hit = buttons.find(([, el]) => el.contains(e.target));
@@ -243,31 +398,43 @@ export function initParallelPanel() {
       toggle(hit[0]);
     }, true);
 
-    // The paragraph the reader clicks is the one to follow.
+    // The line the reader clicks is the one to follow.
     document.getElementById('main-content').addEventListener('click', e => {
       const group = e.target.closest('.section-content.open .para-group');
-      if (group && isOpen()) setCurrentParagraph(group);
+      if (!group || !isOpen()) return;
+      setCurrentParagraph(group);
+      if (plainClick(e)) syncToLine(main, main.lineOf(e.target));
+    });
+    // So is the paragraph that j / k step to.
+    window.addEventListener('epitaka:paragraph', () => {
+      if (isOpen()) syncToLine(main, main.lineOf(currentParagraph()));
     });
 
-    sectionContext().then(c => {
-      context ||= c;
-      onParagraphChange(para => { updateLinks(para); follow(); });
-    }).catch(() => { /* the links keep pointing at the books */ });
+    onParagraphChange(async para => {
+      let next;
+      try { next = await sectionContext(sectionOf(currentParagraph())); } catch { return; }
+      if (!next || readingPara() !== para) return; // read on in the meantime
+      context = next;
+      updateLinks(para);
+      if (!isOpen() || !locked || lead !== main) return;
+      chooseBooks();
+      sync();
+    });
 
-    const last = remembered().layer;
-    if (last && buttons.some(([l]) => l === last)) open(last);
+    const before = (remembered().layers || []).filter(l => buttons.some(([b]) => b === l));
+    if (before.length) open(...before.slice(0, columnLimit()));
   }
 
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape' || !isOpen() || e.defaultPrevented) return;
     if (document.querySelector('.pal-overlay.show, .kb-overlay.show, .qs.open, .modal.show, #settings-modal.show, '
       + '#credits-modal.show, #sb-drawer.open, .cite.open, .book-link-popup.show, .topbar-more__menu.open, .lang-dropdown__menu.open')) return;
-    close();
+    closeAll();
   }, true);
 
   /** Without an open section the key does what a click on the button does. */
   function press(l) {
-    if (paraId) { toggle(l); return; }
+    if (currentSection()) { toggle(l); return; }
     buttons.find(([b]) => b === l)[1].click();
   }
   const has = l => () => buttons.some(([b]) => b === l);
@@ -275,8 +442,9 @@ export function initParallelPanel() {
     { keys: ['m'], label: 'Mūla (root text) beside the text', when: has('mula'), run: () => press('mula') },
     { keys: ['a'], label: 'Aṭṭhakathā (commentary) beside the text', when: has('attha'), run: () => press('attha') },
     { keys: ['t'], label: 'Ṭīkā (sub-commentary) beside the text', when: has('tika'), run: () => press('tika') },
-    { keys: ['.'], label: 'Next passage in the panel', when: isOpen, run: () => turn('next') },
-    { keys: [','], label: 'Previous passage in the panel', when: isOpen, run: () => turn('prev') },
-    { keys: ['g'], label: 'Open the panel’s book', when: isOpen, run: () => panel.querySelector('a.par-btn')?.click() },
+    { keys: ['x'], label: 'Scroll the texts together, or each one separately', when: isOpen, run: () => setLocked(!locked) },
+    { keys: ['.'], label: 'Next passage in the panel', when: isOpen, run: () => turn(active, 'next') },
+    { keys: [','], label: 'Previous passage in the panel', when: isOpen, run: () => turn(active, 'prev') },
+    { keys: ['g'], label: 'Open the panel’s book', when: isOpen, run: () => active?.root.querySelector('a.par-btn[href]')?.click() },
   ]);
 }

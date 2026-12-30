@@ -16,7 +16,7 @@ import { applyTheme, loadSettings, applySettings } from './settings.js';
 import { applyPaliScript } from './pali-text.js';
 import { installPaliInput } from './libs/pali_typing.js';
 import { PITAKA_GROUPS, LAYER_GROUPS } from './home-dialog/home-dialog-search-filter.js';
-import { esc, layerClass, markTerms, queryTerms, toRoman } from './libs/util.js';
+import { esc, layerClass, markTerms, openBookFirst, queryTerms, toRoman } from './libs/util.js';
 import { icon } from './libs/icons.js';
 import { passageUrl, searchUrl, setPaletteHooks } from './palette.js';
 import { addShortcuts } from './shortcuts.js';
@@ -24,6 +24,7 @@ import { saveHits } from './hit-nav.js';
 
 const { baseUrl, lang } = window.INDEX_CONFIG;
 const PER_PAGE = 30;
+const READING = 'The book you were reading';
 const TYPES = { text: 'Full text', titles: 'Titles', definitions: 'Definitions' };
 
 const $ = id => document.getElementById(id);
@@ -50,6 +51,7 @@ function readUrl() {
     q: (p.get('q') || '').trim(),
     type: TYPES[p.get('type')] ? p.get('type') : 'text',
     book: p.get('book') || '',
+    from: p.get('from') || '',
     page: Math.max(1, parseInt(p.get('page'), 10) || 1),
     pitakas: list('pitakas'),
     layers: list('layers'),
@@ -61,6 +63,7 @@ function urlFor(s) {
   if (s.q) p.set('q', s.q);
   if (s.type !== 'text') p.set('type', s.type);
   if (s.book) p.set('book', s.book);
+  if (s.from) p.set('from', s.from);
   if (s.page > 1) p.set('page', s.page);
   if (s.pitakas.length) p.set('pitakas', s.pitakas.join(','));
   if (s.layers.length) p.set('layers', s.layers.join(','));
@@ -148,7 +151,7 @@ async function runText(keepBooks) {
   const goTo = state.book ? Promise.resolve('') : referenceCards();
   if (!keepBooks || !books.length) {
     data = await api('fts_search', state.book ? { ...params, book_id: state.book } : params);
-    books = data.books || [];
+    books = openBookFirst(data.books || []);
   }
   const total = books.reduce((n, b) => n + b.count, 0);
   if (!total) {
@@ -194,7 +197,8 @@ function renderBooks(total) {
   const groups = new Map();
   for (const b of books) {
     const info = hierarchy[b.book_id] || {};
-    const key = [info.category, info.nikaya].filter(Boolean).join(' · ') || 'Books';
+    const key = b.book_id === state.from ? READING
+      : [info.category, info.nikaya].filter(Boolean).join(' · ') || 'Books';
     if (!groups.has(key)) groups.set(key, { cls: layerClass(info.category), list: [] });
     groups.get(key).list.push(b);
   }
@@ -204,7 +208,7 @@ function renderBooks(total) {
       <summary>${count}</summary>
       ${total <= PER_PAGE ? `<button type="button" class="s-book${state.book ? '' : ' on'}" data-book=""><span>All books</span><b>${total}</b></button>` : ''}
       ${[...groups].map(([name, g]) => `
-        <div class="s-books-group layer-${g.cls}"><span class="pali-text">${esc(name)}</span></div>
+        <div class="s-books-group layer-${g.cls}"><span${name === READING ? '' : ' class="pali-text"'}>${esc(name)}</span></div>
         ${g.list.map(b => `
           <button type="button" class="s-book${b.book_id === state.book ? ' on' : ''}" data-book="${esc(b.book_id)}"
                   ${b.book_id === state.book ? 'aria-current="true"' : ''}>
@@ -232,7 +236,7 @@ function hitCard(r, body) {
 }
 
 function renderHits(data, total) {
-  const groups = data.results || [];
+  const groups = openBookFirst(data.results || []);
   if (!groups.length) { renderNothing(); return; }
   const pages = state.book ? data.pages || 1 : 1;
   hitsEl.innerHTML = groups.map(g => `
@@ -271,7 +275,7 @@ async function runTitles() {
   const terms = queryTerms(toRoman(state.q));
   const ok = allowed();
   const seen = new Set();
-  const rows = [...data.refs, ...data.headings].filter(r => {
+  const rows = [...data.refs, ...openBookFirst(data.headings)].filter(r => {
     const key = `${r.book_id}#${r.para_id}`;
     return ok(r.book_id) && !seen.has(key) && seen.add(key);
   });
@@ -291,7 +295,7 @@ async function runTitles() {
 async function runDefinitions() {
   const q = toRoman(state.q);
   const ok = allowed();
-  const rows = (await api('bold_definition', { q, lang, limit: 80 })).filter(r => ok(r.book_id));
+  const rows = openBookFirst(await api('bold_definition', { q, lang, limit: 80 })).filter(r => ok(r.book_id));
   if (!rows.length) { renderNothing(); return; }
   hitsEl.innerHTML = rows.map(r => hitCard({
     book_id: r.book_id, para_id: r.para_id, slug: r.slug, url: passageUrl(r, r.line_id),

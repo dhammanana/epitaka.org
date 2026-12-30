@@ -1,13 +1,15 @@
 import { TextProcessor, Script } from './pali-script.js';
 import { loadSettings, fetchDictionarySources } from './settings.js';
-import { applyPaliScript, currentPaliScript } from './pali-text.js';
+import { esc, readJSON, writeJSON } from './libs/util.js';
+import { icon } from './libs/icons.js';
+import { loadedTarget } from './section-context.js';
 import { installPaliInput } from './libs/pali_typing.js';
 
-const { bookId, baseUrl, bookref } = window.BOOK_CONFIG;
+const { baseUrl } = window.BOOK_CONFIG;
 const pageLang = window.BOOK_CONFIG?.lang || window.INDEX_CONFIG?.lang || '';
 
 // ── DOM refs — resolved lazily after sidebar builds the DOM ──────
-let dictWordInput, dictSuggestions, dictResults;
+let dictWordInput, dictSuggestions, dictResults, dictNeighbors;
 let initialized = false;
 
 let suggestAbortController = null;
@@ -28,11 +30,6 @@ function toRoman(text) {
   }
 }
 
-export function setDictOpen(open) {
-  // Dict is now a sidebar panel — the sidebar handles open/close.
-  // This function is kept for backward compat but is now a no-op.
-}
-
 /**
  * Initialize the dictionary module. Must be called AFTER sidebar.buildDom()
  * so that #dict-word-input, #dict-suggestions, and #dict-results exist.
@@ -44,6 +41,7 @@ export function initDictionary() {
   dictWordInput   = document.getElementById('dict-word-input');
   dictSuggestions = document.getElementById('dict-suggestions');
   dictResults     = document.getElementById('dict-results');
+  dictNeighbors   = document.getElementById('dict-neighbors');
 
   if (!dictWordInput) {
     console.warn('[dict] #dict-word-input not found — sidebar may not have rendered yet');
@@ -82,6 +80,17 @@ export function initDictionary() {
     }
   });
 
+  document.getElementById('dict-back').addEventListener('click', () => travel(-1));
+  document.getElementById('dict-forward').addEventListener('click', () => travel(1));
+  document.getElementById('dict-history-btn').addEventListener('click', () => {
+    if (historyShown && currentWord) showWord(currentWord);
+    else showHistory();
+  });
+  dictNeighbors.addEventListener('click', onWordButton);
+  dictResults.addEventListener('click', onWordButton);
+  showHistory();
+  syncTravelButtons();
+
   // Close suggestions when clicking outside
   document.addEventListener('click', e => {
     if (!e.target.closest('.sb-dict-header') && e.target !== dictWordInput) {
@@ -117,7 +126,7 @@ function onPaliClick(e) {
     const sinhWord = TextProcessor.convertFrom(word, s.paliScript);
     romanWord = TextProcessor.convert(sinhWord, Script.RO);
   }
-  romanWord = romanWord.trim().replace(/[.,;:!?()[\]{}'"]/g, '').toLowerCase();
+  romanWord = cleanWord(romanWord);
   if (!romanWord) return;
 
   openDictionary(romanWord);
@@ -141,22 +150,153 @@ export function lookupWord(word) {
   lookupDictionary(toRoman(word));
 }
 
-async function lookupDictionary(word) {
-  if (!word || !dictResults) return;
-  dictResults.innerHTML = '<div class="dict-loading">Looking up…</div>';
+// ── Lookup, back / forward and history ────────────────────────────
+// `trail` is the back/forward list of this tab; the history is every word
+// looked up in this browser, newest first.
 
+const HISTORY_KEY = 'epitaka_dict_history';
+const HISTORY_MAX = 60;
+const TRAIL_KEY   = 'epitaka_dict_trail';
+const TRAIL_MAX   = 50;
+
+let trail = readJSON(sessionStorage, TRAIL_KEY, { words: [], at: -1 });
+let currentWord  = '';
+let historyShown = false;
+let lookupToken  = 0;           // only the newest lookup may draw
+const lookupCache = new Map();  // word → Promise of its entries
+
+/** The bare word, as the server reads it: lower case, letters only. */
+function cleanWord(word) {
+  return String(word || '').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+}
+
+function lookupDictionary(rawWord) {
+  const word = cleanWord(rawWord);
+  if (!word || !dictResults) return;
+  if (trail.words[trail.at] !== word) {
+    trail.words = [...trail.words.slice(0, trail.at + 1), word].slice(-TRAIL_MAX);
+    trail.at = trail.words.length - 1;
+  }
+  showWord(word);
+}
+
+function travel(step) {
+  // From the history list of a fresh page, "back" returns to the last word.
+  const at = currentWord ? trail.at + step : trail.at;
+  const word = trail.words[at];
+  if (!word) return;
+  trail.at = at;
+  hideSuggestions();
+  showWord(word);
+}
+
+function syncTravelButtons() {
+  writeJSON(sessionStorage, TRAIL_KEY, trail);
+  document.getElementById('dict-back').disabled = !trail.words[currentWord ? trail.at - 1 : trail.at];
+  document.getElementById('dict-forward').disabled = !currentWord || !trail.words[trail.at + 1];
+}
+
+async function showWord(word) {
+  const token = ++lookupToken;
+  currentWord = word;
+  dictWordInput.value = word;
+  setHistoryShown(false);
+  syncTravelButtons();
+  dictNeighbors.hidden = true;
+  dictResults.innerHTML = '<div class="dx-note">Looking up…</div>';
+
+  try {
+    const data = await fetchEntries(word);
+    if (token !== lookupToken) return;
+    dictResults.innerHTML = '';
+    dictResults.scrollTop = 0;
+    renderEntries(dictResults, word, data);
+    if (data.length) addHistory(word);
+    const headword = data.find(e => !e.type && /^\p{L}+$/u.test(e.word))?.word || word;
+    showNeighbors(headword, token);
+  } catch {
+    if (token === lookupToken) dictResults.innerHTML = LOOKUP_FAILED;
+  }
+}
+
+const LOOKUP_FAILED = '<div class="dx-note dx-note--error">The lookup failed. Please try again.</div>';
+
+function fetchEntries(word) {
+  if (!lookupCache.has(word)) {
+    if (lookupCache.size > 100) lookupCache.clear();
+    const request = requestEntries(word);
+    lookupCache.set(word, request);
+    request.catch(() => {
+      if (lookupCache.get(word) === request) lookupCache.delete(word);
+    });
+  }
+  return lookupCache.get(word);
+}
+
+async function requestEntries(word) {
   const params = new URLSearchParams({ word });
   const sources = await selectedDictionarySources();
   if (sources !== null) params.set('sources', sources.join(','));
   if (pageLang) params.set('lang', pageLang);
+  const res = await fetch(`${baseUrl}/api/dictionary?${params}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
 
+/** The words before and after this one in the dictionary. */
+async function showNeighbors(word, token) {
   try {
-    const res  = await fetch(`${baseUrl}/api/dictionary?${params.toString()}`);
-    const data = await res.json();
-    renderDictResults(data);
-  } catch {
-    dictResults.innerHTML = '<div class="dict-error">Lookup failed.</div>';
+    const res = await fetch(`${baseUrl}/api/dictionary/neighbors?${new URLSearchParams({ word })}`);
+    if (!res.ok) return;
+    const { prev, next } = await res.json();
+    if (token !== lookupToken || historyShown || !(prev || next)) return;
+    const button = (w, dir, label) => (w ? `
+      <button type="button" class="dx-neighbor dx-neighbor--${dir}" data-lookup="${esc(w)}" title="${label}: ${esc(w)}">
+        ${icon(dir, 16)}<span class="pali-text">${esc(w)}</span>
+      </button>` : '<span></span>');
+    dictNeighbors.innerHTML = button(prev, 'left', 'Previous word') + button(next, 'right', 'Next word');
+    dictNeighbors.hidden = false;
+  } catch { /* the entry itself is already on screen */ }
+}
+
+/** Any button that carries a word opens it as a new lookup. */
+function onWordButton(e) {
+  const button = e.target.closest('[data-lookup]');
+  if (button) selectSuggestion(button.dataset.lookup);
+}
+
+const getHistory = () => readJSON(localStorage, HISTORY_KEY, []);
+
+function addHistory(word) {
+  writeJSON(localStorage, HISTORY_KEY,
+    [word, ...getHistory().filter(w => w !== word)].slice(0, HISTORY_MAX));
+}
+
+function setHistoryShown(shown) {
+  historyShown = shown;
+  document.getElementById('dict-history-btn').setAttribute('aria-pressed', String(shown));
+}
+
+function showHistory() {
+  lookupToken++;
+  setHistoryShown(true);
+  dictNeighbors.hidden = true;
+  const words = getHistory();
+  if (!words.length) {
+    dictResults.innerHTML = `<div class="dx-note">
+      Click any Pāli word in the text, or type one above. Words you look up are listed here.</div>`;
+    return;
   }
+  dictResults.innerHTML = `
+    <div class="dx-history-head"><span>Recent words</span>
+      <button type="button" class="dx-link">Clear</button></div>
+    <ul class="dx-history">${words.map(w => `
+      <li><button type="button" data-lookup="${esc(w)}"><span class="pali-text">${esc(w)}</span></button></li>`).join('')}
+    </ul>`;
+  dictResults.querySelector('.dx-link').addEventListener('click', () => {
+    writeJSON(localStorage, HISTORY_KEY, []);
+    showHistory();
+  });
 }
 
 /** Order + enabled sources from Settings, or null to use server defaults. */
@@ -179,9 +319,8 @@ async function selectedDictionarySources() {
 
 /** Re-run the current lookup after dictionary settings are saved. */
 export function refreshDictionaryLookup() {
-  if (!dictWordInput) return;
-  const word = dictWordInput.value.trim();
-  if (word) lookupDictionary(toRoman(word));
+  lookupCache.clear();
+  if (currentWord && !historyShown) showWord(currentWord);
 }
 
 // ── Autocomplete suggestions ──────────────────────────────────────
@@ -249,123 +388,203 @@ function hideSuggestions() {
 
 // ── Render dictionary results ─────────────────────────────────────
 
-function renderDictResults(data) {
-  if (!data?.length || !dictResults) {
-    if (dictResults) dictResults.innerHTML = `<p class="dict-empty">No results found.</p>`;
+const MAX_AUTO_DEPTH = 2;  // a part may itself be a compound
+
+/** Draw every entry of `word` into `container`. */
+function renderEntries(container, word, data, depth = 0) {
+  const splits  = data.filter(e => e.type === 'deconstruction' && e.components?.length)
+    .map(e => e.components);
+  const entries = data.filter(e => e.type !== 'deconstruction');
+
+  if (!data.length) {
+    container.innerHTML = `<div class="dx-note">Nothing found for
+      <span class="pali-text">${esc(word)}</span>.</div>`;
     return;
   }
+  if (splits.length) {
+    container.append(buildBreakdown(word, splits, entries, depth));
+    return;
+  }
+  container.insertAdjacentHTML('beforeend', groupsHtml(entries, depth > 0));
+  hoistSplits(container, word, depth);
+}
 
-  let html = '';
-  let currentSource = null;
+/**
+ * Word breakdown: every part is a tab, and its meaning opens in the pane
+ * below. Only the tabs of one breakdown stay in view while the meaning
+ * scrolls; the other ways to split the word wait in a closed list, or a long
+ * compound would leave no room for the meaning. Entries found for the whole
+ * word get a tab of their own.
+ */
+function buildBreakdown(word, splits, wholeEntries, depth) {
+  const box = document.createElement('div');
+  box.className = `dx-breakdown${depth ? ' dx-breakdown--nested' : ''}`;
 
-  for (const entry of data) {
-    const sourceId = entry.source_id || entry.book_name || '';
-    const sourceName = entry.source_name || entry.book_name || 'Dictionary';
+  const tab = (part, whole = false) => `
+    <button type="button" class="dx-tab" aria-pressed="false"
+            data-part="${esc(whole ? '' : part)}"><span class="pali-text">${esc(part)}</span></button>`;
+  const others = splits.length - 1;
+  box.innerHTML = `
+    <div class="dx-parts-head">
+      ${wholeEntries.length ? tab(word, true) : `<span class="dx-whole pali-text">${esc(word)}</span>`}
+    </div>
+    <div class="dx-parts"></div>
+    ${others ? `<details class="dx-others">
+      <summary>${others} other ${others === 1 ? 'way' : 'ways'} to split it</summary>
+      <div class="dx-others-list"></div>
+    </details>` : ''}
+    <div class="dx-pane" aria-live="polite"></div>`;
 
-    if (sourceId !== currentSource) {
-      if (currentSource !== null) html += '</details>';
-      html += `<details class="dict-book-group" open>
-        <summary class="dict-book-name">${escHtml(sourceName)}</summary>`;
-      currentSource = sourceId;
-    }
+  const parts = box.querySelector('.dx-parts');
+  const more  = box.querySelector('.dx-others');
+  const pane  = box.querySelector('.dx-pane');
+  let selected = null;
 
-    if (entry.type === 'deconstruction') {
-      html += buildDeconstructionHtml(entry);
-      continue;
-    }
-
-    if (entry.type === 'usages') {
-      html += buildUsagesHtml(entry.usages || []);
-      continue;
-    }
-
-    html += `<div class="dict-entry">
-      <div class="dict-entry-word">${entry.word}</div>
-      <div class="dict-entry-def">${entry.definition}</div>
-    </div>`;
+  function showSplit(index) {
+    parts.innerHTML = splits[index].map(p => tab(p)).join('<span class="dx-plus" aria-hidden="true">+</span>');
+    if (!more) return;
+    more.open = false;
+    more.querySelector('.dx-others-list').innerHTML = splits.map((split, i) => (i === index ? '' : `
+      <button type="button" class="dx-other pali-text" data-split="${i}">${esc(split.join(' + '))}</button>`)).join('');
   }
 
-  if (currentSource !== null) html += '</details>';
-  dictResults.innerHTML = html;
-  applyPaliScript(currentPaliScript(), dictResults);
+  const markSelected = () => box.querySelectorAll(':scope > .dx-parts-head .dx-tab, :scope > .dx-parts .dx-tab')
+    .forEach(t => t.setAttribute('aria-pressed', String(t.dataset.part === selected)));
 
-  // Bind click handlers for component word chips
-  dictResults.querySelectorAll('.decon-part').forEach(el => {
-    const word = el.dataset.word;
-    if (word) {
-      el.addEventListener('click', e => {
-        e.stopPropagation();
-        selectSuggestion(word);
-      });
+  /** A new meaning is read from its start, also after scrolling down. */
+  function toStart() {
+    const scroller = box.closest('.sb-dict-results');
+    if (!scroller || depth) return;
+    const hidden = scroller.getBoundingClientRect().top + parts.offsetHeight - pane.getBoundingClientRect().top;
+    if (hidden > 0) scroller.scrollTop -= hidden;
+  }
+
+  async function select(part) {
+    if (part === selected) return;
+    selected = part;
+    markSelected();
+    toStart();
+    if (!part) {
+      pane.innerHTML = groupsHtml(wholeEntries, false);
+      return;
+    }
+    pane.innerHTML = '<div class="dx-note">Looking up…</div>';
+    try {
+      const data = await fetchEntries(cleanWord(part));
+      if (selected !== part) return;
+      pane.innerHTML = '';
+      renderEntries(pane, part, data, depth + 1);
+    } catch {
+      if (selected !== part) return;
+      pane.innerHTML = LOOKUP_FAILED;
+      selected = null;  // the same tab can be tried again
+    }
+  }
+
+  box.addEventListener('click', e => {
+    if (e.target.closest('.dx-breakdown') !== box) return; // a breakdown inside the pane
+    const hit = e.target.closest('.dx-tab');
+    const other = e.target.closest('.dx-other');
+    if (hit) select(hit.dataset.part);
+    if (other) {
+      const split = splits[other.dataset.split];
+      showSplit(Number(other.dataset.split));
+      if (split.includes(selected)) markSelected(); else select(split[0]);
     }
   });
+  showSplit(0);
+  if (depth <= MAX_AUTO_DEPTH) select(splits[0][0]);
+  return box;
 }
 
-function buildDeconstructionHtml(entry) {
-  const components = entry.components || [];
-  if (!components.length) return '';
+/**
+ * Words with their own entry may also have a possible breakdown; the server
+ * repeats it inside each definition. Show it once, closed, under the meanings.
+ */
+function hoistSplits(container, word, depth) {
+  const found = [...container.querySelectorAll('.dpd-deconstructor')];
+  if (!found.length) return;
+  const group = found[0].closest('.dx-group');
+  const splits = [...found[0].querySelectorAll('.dpd-decon-part')]
+    .map(el => el.textContent.split('+').map(p => p.trim()).filter(Boolean))
+    .filter(parts => parts.length > 1);
+  found.forEach(el => el.remove());
+  if (!splits.length) return;
 
-  const partsHtml = components.map((part, i) => {
-    const isLast = i === components.length - 1;
-    return `
-      <span class="decon-part" data-word="${escHtml(part)}" tabindex="0" role="button">
-        <span class="decon-part-word">${escHtml(part)}</span>
-      </span>
-      ${!isLast ? '<span class="decon-plus">+</span>' : ''}`;
+  const details = document.createElement('details');
+  details.className = 'dx-group';
+  details.innerHTML = '<summary>Possible word breakdown</summary>';
+  details.addEventListener('toggle', () => {
+    details.append(buildBreakdown(word, splits, [], depth + 1));
+  }, { once: true });
+  group.after(details);
+}
+
+/** One collapsible group per dictionary; senses of a headword stay together. */
+function groupsHtml(entries, nested) {
+  const groups = new Map();
+  for (const entry of entries) {
+    const id = entry.source_id || entry.book_name || '';
+    if (!groups.has(id)) groups.set(id, []);
+    groups.get(id).push(entry);
+  }
+
+  return [...groups.values()].map(list => {
+    const usages = list.flatMap(e => (e.type === 'usages' ? e.usages || [] : []));
+    const name = list[0].source_name || list[0].book_name || 'Dictionary';
+    // Inside a breakdown the examples start closed: the meaning comes first.
+    const open = usages.length && nested ? '' : ' open';
+    return `<details class="dx-group"${open}>
+      <summary>${esc(name)}</summary>
+      ${usages.length ? usages.map(usageHtml).join('') : headwordsHtml(list)}
+    </details>`;
   }).join('');
+}
 
-  return `<div class="decon-card">
-    <div class="decon-formula">
-      <span class="decon-original-word">${escHtml(entry.word)}</span>
-      <span class="decon-arrow">→</span>
-      <span class="decon-breakdown">${partsHtml}</span>
-    </div>
+function headwordsHtml(list) {
+  const heads = new Map();
+  for (const e of list) {
+    if (!heads.has(e.word)) heads.set(e.word, []);
+    heads.get(e.word).push(e.definition);
+  }
+  return [...heads].map(([word, defs]) => `
+    <section class="dx-entry">
+      <h3 class="dx-headword"><span class="pali-text">${esc(word)}</span></h3>
+      ${defs.length === 1
+        ? `<div class="dx-def">${defs[0]}</div>`
+        : `<ol class="dx-senses">${defs.map(d => `<li class="dx-def">${d}</li>`).join('')}</ol>`}
+    </section>`).join('');
+}
+
+function usageHtml(u) {
+  const url  = baseUrl + u.reader_url;
+  // A passage on this page is scrolled to; any other opens beside it.
+  const here = !!loadedTarget(url);
+  return `<div class="dx-usage">
+    <div class="dx-usage-pali pali-text">${highlightInflected(u.pali || '', [u.word + (u.ending || ''), u.word])}</div>
+    ${u.translation ? `<div class="dx-usage-trans">${u.translation}</div>` : ''}
+    <a class="dx-usage-link" href="${esc(url)}"${here ? '' : ' target="_blank" rel="noopener"'}>
+      <span class="pali-text">${esc(u.book_name)}</span>${icon(here ? 'arrow' : 'external', 14)}
+    </a>
   </div>`;
 }
 
-function buildUsagesHtml(usages) {
-  if (!usages.length) return '';
-
-  const cards = usages.map(u => {
-    const surface  = u.word + (u.ending || '');
-    const paliHtml = highlightInflected(u.pali || '', surface);
-    const trans    = u.translation;
-
-    return `<div class="dict-usage">
-      <div class="dict-usage-pali pali-text">${paliHtml}</div>
-      ${trans ? `<div class="dict-usage-trans">${trans}</div>` : ''}
-      <div class="dict-usage-footer">
-        <span class="dict-usage-book">${escHtml(u.book_name)}</span>
-        <a class="dict-usage-open" href="${escHtml(u.reader_url)}" target="_blank" rel="noopener">↗</a>
-      </div>
-    </div>`;
-  }).join('');
-
-  return `<div class="dict-usages">
-    ${cards}
-  </div>`;
-}
-
-function highlightInflected(sentence, surface) {
-  if (!surface || !sentence) return sentence;
-  const target = surface.toLowerCase();
-
-  return String(sentence).replace(/(<[^>]+>)|([^<]+)/g, (match, tag, text) => {
-    if (tag) return tag;
-    const idx = text.toLowerCase().indexOf(target);
-    if (idx === -1) return text;
-    return text.slice(0, idx)
-      + `<mark>${text.slice(idx, idx + surface.length)}</mark>`
-      + text.slice(idx + surface.length);
-  });
-}
-
-function escHtml(str) {
-  return String(str ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+/** Mark the first of `surfaces` that occurs in the sentence. */
+function highlightInflected(sentence, surfaces) {
+  for (const surface of surfaces) {
+    if (!surface) continue;
+    let marked = false;
+    const html = String(sentence).replace(/(<[^>]+>)|([^<]+)/g, (match, tag, text) => {
+      if (tag || marked) return match;
+      const idx = text.toLowerCase().indexOf(surface.toLowerCase());
+      if (idx === -1) return match;
+      marked = true;
+      const end = idx + surface.length;
+      return `${text.slice(0, idx)}<mark>${text.slice(idx, end)}</mark>${text.slice(end)}`;
+    });
+    if (marked) return html;
+  }
+  return sentence;
 }
 
 // ── Get word at cursor ────────────────────────────────────────────

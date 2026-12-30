@@ -1,0 +1,3 @@
+{%- from '_section.html' import section -%}
+{%- for view in views %}{{ section(view, base, script, study) }}
+{% endfor -%}

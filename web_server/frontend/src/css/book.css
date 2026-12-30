@@ -264,7 +264,7 @@ body  {
 }
 .lang-dropdown__empty {
   padding: 0.7rem 1rem;
-  font-size: 0.8rem;
+  font-size: calc(0.8rem * var(--sb-scale, 1));
   color: var(--muted);
   text-align: center;
 }
@@ -285,7 +285,7 @@ body  {
 .toc-item {
   display: flex; align-items: baseline; justify-content: space-between;
   padding: 0.27rem 1rem;
-  font-size: 0.81rem; color: var(--text);
+  font-size: calc(0.81rem * var(--sb-scale, 1)); color: var(--text);
   cursor: pointer; border-left: 2px solid transparent;
   transition: background 0.12s, border-color 0.12s, color 0.12s;
   line-height: 1.4; gap: 0.4rem;
@@ -293,14 +293,14 @@ body  {
 .toc-item:hover { background: var(--accent-light); color: var(--accent); }
 .toc-item.active { border-left-color: var(--accent); color: var(--accent); font-weight: 500; background: var(--accent-light); }
 .toc-item-text { flex: 1; }
-.toc-para-num { font-size: 0.68rem; color: var(--muted); flex-shrink: 0; }
+.toc-para-num { font-size: calc(0.68rem * var(--sb-scale, 1)); color: var(--muted); flex-shrink: 0; }
 
-.toc-item[data-level="1"] { font-weight: 600; font-size: 0.86rem; }
+.toc-item[data-level="1"] { font-weight: 600; font-size: calc(0.86rem * var(--sb-scale, 1)); }
 .toc-item[data-level="2"] { padding-left: 1.5rem; }
 .toc-item[data-level="3"] { padding-left: 2rem; }
 .toc-item[data-level="4"] { padding-left: 2.5rem; color: var(--muted); }
-.toc-item[data-level="5"] { padding-left: 3rem;   color: var(--muted); font-size: 0.76rem; }
-.toc-item[data-level="6"] { padding-left: 3.5rem; color: var(--muted); font-size: 0.76rem; }
+.toc-item[data-level="5"] { padding-left: 3rem;   color: var(--muted); font-size: calc(0.76rem * var(--sb-scale, 1)); }
+.toc-item[data-level="6"] { padding-left: 3.5rem; color: var(--muted); font-size: calc(0.76rem * var(--sb-scale, 1)); }
 
 /* ── Main content ──────────────────────────── */
 #main-content {
@@ -346,9 +346,6 @@ body  {
   outline-offset: -2px;
   border-radius: var(--radius);
 }
-.section-heading-link.expanded {
-  border-bottom-color: var(--border);
-}
 
 /* Wrapper around heading text + translation.
    Always stacked: Pāli on row 1, translation on row 2. */
@@ -376,10 +373,15 @@ body  {
   width: 100%;
 }
 
-.section-heading-link > .chevron {
+.book-contents a.section-heading-link::after {
+  content: '›';
   grid-column: 2;
   grid-row: 1;
   align-self: center;
+  font-size: 1.1em;
+  line-height: 1;
+  color: var(--muted);
+  opacity: 0.7;
 }
 
 /* Section titles are real heading tags (h2/h3) so crawlers, AI readers and
@@ -493,31 +495,12 @@ body  {
   background: var(--bg); border: 1px solid var(--border);
   border-radius: 4px; padding: 0.1rem 0.35rem; flex-shrink: 0;
 }
-.chevron {
-  font-size: 1.1em;
-  line-height: 1;
-  color: var(--muted);
-  transition: transform 0.2s ease;
-  flex-shrink: 0;
-  opacity: 0.7;
-}
-.section-heading-link.expanded .chevron {
-  transform: rotate(90deg);
-  opacity: 1;
-}
-
-.section-content {
-  display: none;
-  padding: 0.5rem 0.1rem 0.3rem;
-}
-.section-content.open {
-  display: block;
-}
+.section-content { padding: 0.5rem 0.1rem 0.3rem; }
 
 /* ── Section overview: AI description + summary at the top of a section
    (translator/description_builder.py). The card is meant to be read before
    the passage: a small label, the one-sentence description as the lead, then
-   the summary — and only a long summary is folded, by script. ── */
+   the summary, folded when it is long. The text is always in the HTML. ── */
 .section-overview {
   margin: 0.1rem 0.9rem 1.1rem;
   padding: 0.9rem 1.05rem 0.95rem;
@@ -563,12 +546,11 @@ body  {
 }
 .section-overview-body p { margin: 0 0 0.65rem; }
 .section-overview-body p:last-child { margin-bottom: 0; }
-/* Added by the page script only when the summary is long; without script the
-   whole summary simply stays visible. */
-.section-overview.is-collapsible .section-overview-body.is-collapsed {
+.section-overview-body.is-collapsed {
+  max-height: 7.2em;
   overflow: hidden;
-  -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 72%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 45%, transparent 100%);
 }
 .section-overview-toggle {
   display: block;
@@ -584,66 +566,16 @@ body  {
   cursor: pointer;
 }
 .section-overview-toggle:hover { background: var(--bg); }
-/* The button stays hidden until the script decides the summary is long; the
-   rule above would otherwise beat the browser's own [hidden] styling. */
-.section-overview-toggle[hidden] { display: none; }
-
-/* ── Inline section outline (at the top of each open section) ── */
-.section-outline {
-  margin: 0.1rem 0.9rem 0.9rem;
-  padding: 0.7rem 0.9rem;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+/* Further down the reading flow the overview is closed. */
+.section-overview--closed { padding: 0; border: 0; background: none; }
+.section-overview--closed > summary {
+  width: fit-content; color: var(--accent); cursor: pointer;
+  font: 500 0.8rem var(--font-sans);
 }
-.section-outline-title {
-  font-size: 0.68em; font-weight: 700;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  margin-bottom: 0.45rem;
+.section-overview--closed[open] {
+  padding: 0.7rem 1.05rem 0.95rem; background: var(--accent-light); border-radius: var(--radius);
 }
-.section-outline-list {
-  list-style: none;
-  margin: 0; padding: 0;
-}
-.section-outline-item {
-  display: flex; align-items: center; gap: 0.5rem;
-  padding: 0.18rem 0;
-}
-.section-outline-link {
-  flex: 1; min-width: 0;
-  display: flex; align-items: baseline; gap: 0.5rem;
-  color: var(--text);
-  text-decoration: none;
-  font-size: 0.88em;
-  line-height: 1.4;
-}
-.section-outline-link:hover { color: var(--accent); text-decoration: none; }
-.section-outline-num {
-  flex-shrink: 0;
-  min-width: 1.4rem;
-  text-align: right;
-  font-size: 0.76em; font-weight: 600;
-  color: var(--muted);
-}
-.section-outline-text { color: inherit; }
-.section-outline-study {
-  flex-shrink: 0;
-  font-size: 0.9em;
-  text-decoration: none;
-  padding: 0 0.1rem;
-}
-.section-outline-more {
-  display: inline-block;
-  margin-top: 0.55rem;
-  padding-top: 0.5rem;
-  border-top: 1px solid var(--border);
-  font-size: 0.78em; font-weight: 600;
-  color: var(--accent);
-  text-decoration: none;
-}
-.section-outline-more:hover { text-decoration: underline; }
+.section-overview--closed[open] > summary { margin-bottom: 0.5rem; }
 
 /* Loading states */
 .section-loading {
@@ -1486,12 +1418,6 @@ sup:hover::after { display: block; }
     width: 100%;
   }
 
-  .section-heading-link > .chevron {
-    grid-column: 2;
-    grid-row: 1;
-    align-self: center;
-  }
-
   /* Empty headings have no chevron, but must use the same full-width,
      stacked heading layout as clickable headings. */
   .section-heading-empty .section-heading-label {
@@ -1520,8 +1446,7 @@ sup:hover::after { display: block; }
   .section-content {
     padding: 0.4rem 0 0.25rem;
   }
-  .section-overview,
-  .section-outline {
+  .section-overview {
     margin-left: 0.4rem;
     margin-right: 0.4rem;
     padding-left: 0.7rem;

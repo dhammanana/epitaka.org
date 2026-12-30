@@ -170,7 +170,8 @@ def create_app(config_name='default'):
         'api.api_book_section', 'api.api_book_sections', 'api.api_heading_translations',
         'api.api_heading_nissaya',
         'api.book_links', 'api.book_link_section', 'api.get_related_para',
-        'dictionary.api_dictionary', 'dictionary.api_dictionaries', 'api.fts_search',
+        'dictionary.api_dictionary', 'dictionary.api_dictionaries',
+        'dictionary.api_dictionary_neighbors', 'api.fts_search',
     }
 
     @app.after_request

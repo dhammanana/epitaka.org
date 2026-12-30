@@ -44,9 +44,11 @@ from ..services import jump as jump_svc
 from ..services import daily as daily_svc
 from ..config import Config
 
+import bisect
+import itertools
+import json
 import os
 import re
-import json
 
 _SHARE_LINK_REDIRECT_TEMPLATE = "app_redirect.html"
 
@@ -111,12 +113,14 @@ def get_lang_info(lang_code):
 def legacy_book_redirect(book_id, section_path=None):
     """Redirect old /book/... URLs to /{lang}/book/... (permanently —
     Google still indexes legacy URLs like /book/Moh; a 301 consolidates
-    their authority onto the canonical /en/book/... pages)."""
+    their authority onto the canonical /en/book/... pages). The query string
+    is kept: ?para= is what opens the right passage."""
+    target = f"/{Config.DEFAULT_LANG}/book/{book_id}"
     if section_path:
-        return redirect(
-            f"/{Config.DEFAULT_LANG}/book/{book_id}/{section_path}", code=301
-        )
-    return redirect(f"/{Config.DEFAULT_LANG}/book/{book_id}", code=301)
+        target += f"/{section_path}"
+    if request.query_string:
+        target += f"?{request.query_string.decode()}"
+    return redirect(target, code=301)
 
 
 @bp.route("/book_ref/<book_id>")
@@ -1230,7 +1234,6 @@ def book(lang, book_id, section_path=None):
         # to the same section and the canonical tag always matches the URL the
         # sitemap advertises.
         active_para_id = None
-        active_line_id = None
         requested_slug = section_path
         if requested_slug:
             try:
@@ -1238,62 +1241,29 @@ def book(lang, book_id, section_path=None):
             except ValueError:
                 pass
 
-        # ── Server-side render the expanded section content for SEO ───
-        section_content = None
-        heading_translation = None
-        heading_nissaya = None
-        section_has_content = False
-        # AI-written description/summary for this section (description_builder
-        # in translator/). Used as the page's meta description and rendered at
-        # the top of the open section; None when the section has no row yet.
-        section_description = None
-        if active_para_id:
-            section_data = get_section_sentences(
-                book_id, active_para_id, conn, lang_code=lang, script=script
-            )
-            section_content = section_data["sentences"]
-            heading_translation = section_data["heading_translation"]
-            heading_nissaya = section_data.get("heading_nissaya")
-            section_has_content = section_data["has_content"]
-            section_description = descriptions_svc.get_description(
-                book_id, active_para_id, lang
-            )
-
-        # ── Book links (short previews, 3 lines, with translation) ────
-        book_links_html = None
-        book_links_by_line = {}
-        if active_para_id:
-            book_links_html = _render_book_links(
-                book_id, active_para_id, hierarchy, conn, lang_code=lang
-            )
-            book_links_by_line = group_book_links_by_line(book_links_html, lang)
-
-        # ── Inline section outline: the level-10 numbered items inside the
-        #    active section, listed at the top of its content so readers can
-        #    see (and jump to) the section's structure ──
-        section_outline_rows = []
-        if active_para_id:
-            cursor.execute(
-                """
-                SELECT COALESCE(
-                    (SELECT MIN(para_id) FROM headings
-                     WHERE book_id = ? AND para_id > ? AND level <= 6),
-                    999999999
-                ) AS end_para
-            """,
-                (book_id, active_para_id),
-            )
-            end_para = cursor.fetchone()["end_para"]
-            cursor.execute(
-                """
-                SELECT para_id, title FROM headings
-                WHERE book_id = ? AND level = 10
-                  AND para_id >= ? AND para_id < ?
-                ORDER BY para_id
-            """,
-                (book_id, active_para_id, end_para),
-            )
-            section_outline_rows = cursor.fetchall()
+        # ── The opened section, printed in full. Its neighbours are not:
+        #    they have their own pages, and the reader loads them while
+        #    scrolling (api_flow). ──
+        active_index = None
+        active_view = None
+        if active_para_id and toc:
+            active_index = bisect.bisect_right(
+                [item["para_id"] for item in toc], active_para_id) - 1
+            if active_index < 0:
+                active_para_id = active_index = None
+            elif toc[active_index]["para_id"] != active_para_id:
+                # A paragraph or minor heading inside a section: the section
+                # is the page. The browser keeps the #para-line of the link.
+                query = request.query_string.decode()
+                return redirect(
+                    seo.absolute(_section_url(lang, book_id, toc[active_index]))
+                    + (f"?{query}" if query else ""), code=301)
+        if active_para_id and book_exists and toc:
+            active_view = _section_view(
+                conn, book_id, toc[active_index], lang, script, hierarchy)
+        section_content = [s for _, group in active_view["groups"] for s in group] if active_view else None
+        heading_translation = active_view["heading_translation"] if active_view else None
+        section_description = active_view["overview"] if active_view else None
 
     if not book_exists:
         # Unknown book_id (bots probing junk paths) — 404 immediately
@@ -1475,27 +1445,9 @@ def book(lang, book_id, section_path=None):
     )
 
     # Study-guide icons: which para_ids in this book have a summary, plus the
-    # outline page URL (the “Outline” tab in the top bar).
+    # outline page URL.
     summary_map = summaries_svc.book_summary_map(book_id)
     outline_url = seo.absolute(f"/{Config.DEFAULT_LANG}/book/{book_id}/outline")
-
-    # Inline outline of the open section (numbered items, each with its
-    # study-guide link when one exists). Anchored to the para-group ids the
-    # template renders, so the browser jumps to the item natively.
-    converted_headings = pali_scripts_svc.get_book_headings(book_id, script) or {}
-    section_outline = []
-    for r in section_outline_rows:
-        sm = summary_map.get(r["para_id"])
-        section_outline.append(
-            {
-                "para_id": r["para_id"],
-                "title": converted_headings.get(r["para_id"]) or (r["title"] or ""),
-                "study_url": seo.absolute(f"/{Config.DEFAULT_LANG}" + sm["url_path"])
-                if sm
-                else None,
-                "study_title": sm["title"] if sm else "",
-            }
-        )
 
     html = render_template(
         "book.html",
@@ -1518,68 +1470,137 @@ def book(lang, book_id, section_path=None):
         canonical_url=canonical_url,
         meta_description=meta_description,
         active_para_id=active_para_id,
-        active_line_id=active_line_id,
-        section_slug=section_slug,
         section_slug_canonical=canonical_slug,
+        active_view=active_view,
+        prev_link=_flow_link(lang, book_id, toc, active_index, -1),
+        next_link=_flow_link(lang, book_id, toc, active_index, 1),
         section_path=section_path,
-        section_content=section_content,
-        heading_translation=heading_translation,
-        heading_nissaya=heading_nissaya,
-        section_has_content=section_has_content,
         nissaya_available=nissaya_available,
         nissaya_label=nissaya_label,
-        section_description=section_description,
-        book_links_by_line=book_links_by_line,
         summary_map=summary_map,
         outline_url=outline_url,
-        section_outline=section_outline,
         firebase_config=Config.get_firebase_web_config(),
     )
     _BOOK_PAGE_CACHE.set(cache_key, html)
     return make_response(html)
 
 
-# ── Book link rendering ────────────────────────────────────────────────────
+# ── Sections of the reading flow ───────────────────────────────────────────
 
 
-def _render_book_links(book_id, para_id, hierarchy, conn, lang_code=None):
-    """Render book links as inline HTML preview (short, ~3 lines).
+def _section_url(lang, book_id, item):
+    slug = section_slug(item["title"], item["para_id"]) if item["title"] else item["para_id"]
+    return f"/{lang}/book/{book_id}/{slug}"
 
-    Delegates to the batched loader in services/links.py; adds book names.
-    Each link includes:
-    - Pāli preview rows (target ±1 line)
-    - Translation preview rows (in lang_code, if available)
-    - dst_slug — the section heading slug for deep-linking
-    """
-    links = load_section_book_links(conn, book_id, para_id, lang_code=lang_code)
-    if not links:
+
+def _section_view(conn, book_id, item, lang, script, hierarchy):
+    """Everything _section.html needs to print one section."""
+    para_id = item["para_id"]
+    data = get_section_sentences(book_id, para_id, conn, lang_code=lang, script=script)
+    links = {}
+    if data["sentences"]:
+        for link in load_section_book_links(conn, book_id, para_id, with_preview=False):
+            link["dst_book_name"] = hierarchy.get(link["dst_book"], {}).get(
+                "book_name", link["dst_book"])
+            links.setdefault((link["src_para"], link["src_line"]), []).append(link)
+    return {
+        "section": item,
+        "url": Config.BASE_URL + _section_url(lang, book_id, item),
+        "groups": [(pid, list(rows)) for pid, rows in
+                   itertools.groupby(data["sentences"], key=lambda r: r["para_id"])],
+        "heading_translation": data["heading_translation"],
+        "heading_nissaya": data["heading_nissaya"],
+        "overview": descriptions_svc.get_description(book_id, para_id, lang),
+        "links": links,
+    }
+
+
+def _flow_link(lang, book_id, toc, index, step):
+    """The nearest section with text before / after ``index``, or None."""
+    if index is None:
         return None
-    for lnk in links:
-        lnk["dst_book_name"] = hierarchy.get(lnk["dst_book"], {}).get(
-            "book_name", lnk["dst_book"]
-        )
-    return links
+    index += step
+    while 0 <= index < len(toc):
+        item = toc[index]
+        if item["has_content"]:
+            return {
+                "title": item.get("display_title") or item["title"],
+                "url": Config.BASE_URL + _section_url(lang, book_id, item),
+            }
+        index += step
+    return None
 
 
-# ── Group book links by (para_id, line_id) for inline rendering ──────────
+# One request brings about two screens of text: many short sections or one long.
+_FLOW_SENTENCES = 40
+_FLOW_SECTIONS = 40
+_FLOW_CACHE = TTLCache(max_size=256, ttl=300)
 
 
-def group_book_links_by_line(links, lang_code):
+@bp.route("/api/book/<book_id>/flow")
+@rate_limit(120, 60)
+def api_flow(book_id):
+    """The sections that follow (?after=) or precede (?before=) a section.
+
+    Returns {"html", "link"}: the printed sections and the one to go on with.
     """
-    Given the flat list of book-link dicts from _render_book_links(),
-    return a dict: {para_id: {line_id: [link, ...]}}
+    lang = request.args.get("lang", "")
+    if lang not in Config.detect_translations():
+        lang = Config.DEFAULT_LANG
+    before = request.args.get("before", type=int)
+    para_id = before or request.args.get("after", type=int)
+    if not para_id:
+        return jsonify({"error": "after or before required"}), 400
+    step = -1 if before else 1
+    script = pali_scripts_svc.render_script(lang)
 
-    This allows the template to render badges inline with the sentence
-    they reference, instead of dumping all badges at the end of the section.
-    """
-    if not links:
-        return {}
-    grouped = {}
-    for link in links:
-        para = link["src_para"]
-        line = link["src_line"]
-        grouped.setdefault(para, {}).setdefault(line, []).append(link)
-    return grouped
+    cache_key = (book_id, para_id, step, lang, script)
+    data = _FLOW_CACHE.get(cache_key)
+    if data is None:
+        hierarchy = load_hierarchy()
+        with get_db() as conn:
+            toc = get_book_toc(book_id, conn, script=script)
+            ids = [item["para_id"] for item in toc]
+            index = bisect.bisect_left(ids, para_id)
+            if index == len(ids) or ids[index] != para_id:
+                return jsonify({"error": "Unknown section"}), 404
+            views, sentences = [], 0
+            # Stop only after a section with text: a parent heading belongs
+            # with what it introduces.
+            while _flow_link(lang, book_id, toc, index, step):
+                index += step
+                view = _section_view(conn, book_id, toc[index], lang, script, hierarchy)
+                views.append(view)
+                sentences += sum(len(rows) for _, rows in view["groups"])
+                if view["groups"] and (sentences >= _FLOW_SENTENCES
+                                       or len(views) >= _FLOW_SECTIONS):
+                    break
+            link = _flow_link(lang, book_id, toc, index, step)
+        if step < 0:
+            views.reverse()
+        html = render_template(
+            "_flow.html", views=views, base=f"{Config.BASE_URL}/{lang}",
+            script=script, study=summaries_svc.book_summary_map(book_id))
+        data = {"html": html, "link": link}
+        _FLOW_CACHE.set(cache_key, data)
+    response = jsonify(data)
+    response.headers["Cache-Control"] = "public, max-age=300"
+    return response
+
+
+@bp.route("/api/book/<book_id>/toc")
+def api_book_toc(book_id):
+    """Contents of a book for the sidebar: [para, level, title, slug, has text]."""
+    lang = request.args.get("lang", "")
+    with get_db() as conn:
+        toc = get_book_toc(book_id, conn, script=pali_scripts_svc.render_script(lang))
+    response = jsonify([
+        [item["para_id"], item["level"], item.get("display_title") or item["title"],
+         _section_url(lang, book_id, item).rsplit("/", 1)[-1], int(item["has_content"])]
+        for item in toc
+    ])
+    response.headers["Cache-Control"] = "public, max-age=3600"
+    return response
 
 
 # ── Navigation: go to related book ─────────────────────────────────────────

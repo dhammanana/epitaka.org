@@ -2,10 +2,10 @@
  * book.js
  * Main reader logic for E-Piṭaka book page.
  *
- * Sections are server-rendered — clicking a heading or TOC item
- * navigates to the section's SEO-friendly URL, causing a full page
- * load.  JS handles: TOC sidebar, Pali script conversion, dictionary,
- * settings modal, Firebase auth, reading history, cross-ref links.
+ * The server prints one section at its own SEO-friendly URL; the sections
+ * around it are loaded while reading (reading-flow.js).  JS handles: TOC
+ * sidebar, Pali script conversion, dictionary, settings dialog, Firebase
+ * auth, reading history, cross-ref links.
  */
 
 import './css/book.css';
@@ -14,6 +14,7 @@ import './css/refbutton.css';
 // Note: common.css is loaded via @import in book.css, NOT via JS import.
 // This avoids Vite CSS code-splitting (index.js also imports common.css).
 import { applyPaliScript } from './pali-text.js';
+import './settings-dialog.js';
 import {
   loadSettings, saveSettings, applySettings,
   populateSettingsForm, readSettingsForm, setThemePreference, applyTheme,
@@ -29,8 +30,12 @@ import { initHitNav, hitQuery }     from './hit-nav.js';
 import { fold, queryTerms }         from './libs/util.js';
 import { initQuickSettings }        from './quick-settings.js';
 import { initParallelPanel }        from './parallel-panel.js';
-import { initCite }                 from './cite.js';
-import { setCurrentParagraph }      from './section-context.js';
+import { addCiteButtons, initCite } from './cite.js';
+import { initReadingFlow, scrollToBlock } from './reading-flow.js';
+import { initBookLinks }            from './book-links.js';
+import { initStudyPopup }           from './study-popup.js';
+import { bindLangMenu, bindRefMenus } from './libs/menus.js';
+import { currentSection, loadedTarget, sectionBlock, setCurrentParagraph } from './section-context.js';
 import './palette.js';
 
 import { auth, getIdToken }         from './auth/auth.js';
@@ -42,7 +47,6 @@ const { bookId, baseUrl, lang } = window.BOOK_CONFIG;
 const settingsBtn    = document.getElementById('settings-btn');
 const settingsModal  = document.getElementById('settings-modal');
 const settingsForm   = document.getElementById('settings-form');
-const settingsCancel = document.getElementById('settings-cancel');
 
 applyTheme();
 
@@ -56,9 +60,9 @@ const sidebar = initSidebar({ bookId });
 // Book-link badges: move to end of paragraph in flow mode
 // ════════════════════════════════════════════
 
-function _moveBookLinksToEndOfPara() {
+function _moveBookLinksToEndOfPara(root = document) {
   const isFlow = document.body.getAttribute('data-flow') === 'true';
-  document.querySelectorAll('.para-group').forEach(pg => {
+  root.querySelectorAll('.para-group').forEach(pg => {
     let endContainer = pg.querySelector('.book-links-end');
 
     if (isFlow) {
@@ -112,10 +116,6 @@ settingsBtn.addEventListener('click', (e) => {
   } else {
     quickSettings.toggle();
   }
-});
-settingsCancel.addEventListener('click', () => settingsModal.classList.remove('show'));
-settingsModal.addEventListener('click', e => {
-  if (e.target === settingsModal) settingsModal.classList.remove('show');
 });
 settingsForm.addEventListener('submit', e => {
   e.preventDefault();
@@ -246,15 +246,9 @@ function _initHistoryTracking() {
     }, 5000);
   }
 
-  const histObserver = new IntersectionObserver(entries => {
-    for (const entry of entries) {
-      if (!entry.isIntersecting) continue;
-      const paraId = parseInt(entry.target.dataset.paraId);
-      if (!isNaN(paraId)) _reportHistory(paraId);
-    }
-  }, { rootMargin: '-10% 0px -50% 0px' });
-
-  document.querySelectorAll('.section-block').forEach(el => histObserver.observe(el));
+  const report = () => { if (currentSection()) _reportHistory(currentSection()); };
+  report();
+  window.addEventListener('epitaka:section', report);
 
   auth.onChange((user) => {
     if (user && _currentVisibleParaId !== null) {
@@ -264,10 +258,11 @@ function _initHistoryTracking() {
 }
 
 // ════════════════════════════════════════════
-// Fetch heading translations for ALL sections
+// Heading translations for the contents page of a book
 // ════════════════════════════════════════════
 
 async function _fetchHeadingTranslations() {
+  if (currentSection()) return; // sections come with theirs
   try {
     const res = await fetch(`${baseUrl}/api/book/${bookId}/heading_translations?lang=${encodeURIComponent(lang)}`);
     if (!res.ok) return;
@@ -294,6 +289,19 @@ async function _fetchHeadingTranslations() {
 }
 
 // ════════════════════════════════════════════
+// Section overview: a long summary is folded by CSS, never left out
+// ════════════════════════════════════════════
+
+function _bindOverviewToggle() {
+  document.querySelector('.section-overview-toggle')?.addEventListener('click', e => {
+    const button = e.currentTarget;
+    const folded = document.getElementById(button.getAttribute('aria-controls')).classList.toggle('is-collapsed');
+    button.setAttribute('aria-expanded', String(!folded));
+    button.textContent = folded ? 'Show the full summary' : 'Show less';
+  });
+}
+
+// ════════════════════════════════════════════
 // Init
 // ════════════════════════════════════════════
 
@@ -317,34 +325,21 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   });
 
-  // ── Language menu live search (progressive enhancement; the inline
-  // script in book.html already handles the toggle for no-JS-bundle cases)
-  {
-    const menu = document.querySelector('.lang-dropdown__menu');
-    const filter = menu?.querySelector('.lang-dropdown__filter');
-    if (menu && filter) {
-      const rows = [...menu.querySelectorAll('.lang-dropdown__list > li')];
-      const empty = menu.querySelector('.lang-dropdown__empty');
-      filter.addEventListener('input', () => {
-        const q = filter.value.trim().toLowerCase();
-        let visible = 0;
-        for (const li of rows) {
-          const hit = !q || (li.dataset.search || li.textContent).toLowerCase().includes(q);
-          li.hidden = !hit;
-          if (hit) visible++;
-        }
-        if (empty) empty.hidden = visible !== 0;
-      });
-    }
-  }
-
   initAuthUI();
   initLibraryUI();
   initAppBanner();
   _initTopbarMore();
+  bindLangMenu();
+  bindRefMenus();
+  initBookLinks();
+  initStudyPopup();
+  _bindOverviewToggle();
 
-  initReaderNav({ bookId, lang, sidebar, toggleSettings: quickSettings.toggle });
-  initParallelPanel();
+  const flow = initReadingFlow({
+    onAdded: root => { addCiteButtons(root); _moveBookLinksToEndOfPara(root); },
+  });
+  initReaderNav({ bookId, lang, flow, sidebar, toggleSettings: quickSettings.toggle });
+  initParallelPanel(dir => flow?.load(dir) ?? Promise.resolve(false));
   initCite();
   initHitNav();
   _initHistoryTracking();
@@ -377,16 +372,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   function _findLineRow(paraId, lineId) {
     const el = document.getElementById(`p-${paraId}-l-${lineId}`);
     return el?.id === `p-${paraId}-l-${lineId}` ? el : null;
-  }
-
-  // ── Helper: ensure section-content is open ──
-  function _openSection(section) {
-    if (!section) return;
-    const content = section.querySelector('.section-content');
-    if (content && !content.classList.contains('open')) {
-      content.classList.add('open');
-      content.setAttribute('aria-hidden', 'false');
-    }
   }
 
   // ── Helper: scroll an element into view and show the jump marker ──
@@ -468,7 +453,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   // works on a second click once layout is stable. (The browser's own fragment
   // scroll can't help: the hash is "997-5" but rows are id="p-997-l-5".)
   //
-  // Fix: first pass is INSTANT (no animation over an unstable layout), the
+  // Fix: first pass is INSTANT ('auto' would follow the page's smooth
+  // scroll-behavior and animate over an unstable layout), the
   // target is retried on animation frames in case it isn't rendered yet, and
   // we re-align instantly once fonts, the full window load, and a short safety
   // timeout have all settled — so the reader lands on the exact row.
@@ -476,7 +462,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   // full window load arrive after DOMContentLoaded; each reflow moves every
   // section below the fold, so a single early scroll lands short. The timer
   // covers late layout changes (ads, lazily-sized images, cached fonts).
-  function _settleAlignment(align) {
+  // Not once the reader has started to move, though.
+  let userMoved = false;
+  for (const type of ['wheel', 'touchmove', 'keydown', 'mousedown']) {
+    window.addEventListener(type, () => { userMoved = true; }, { once: true, passive: true });
+  }
+  function _settleAlignment(alignNow) {
+    const align = () => { if (!userMoved) alignNow(); };
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(align).catch(() => {});
     }
@@ -491,11 +483,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   function _jumpToHash(paraId, lineId, searchTerm) {
     let attempts = 0;
     const find = () => {
-      // Always open the enclosing section first: a sentence row can be found
-      // in the DOM while still inside a collapsed (display:none) section,
-      // where scrollIntoView does nothing.
-      const section = _findEnclosingSection(paraId);
-      _openSection(section);
       const row = !isNaN(lineId)
         ? _findLineRow(paraId, lineId)
         : _findFirstSentenceRow(paraId);
@@ -511,17 +498,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         _jumpToSection(paraId);
         return;
       }
-      _alignTarget(row, searchTerm, 'auto');
+      _alignTarget(row, searchTerm, 'instant');
       _settleAlignment(() => {
         const finalRow = !isNaN(lineId)
           ? _findLineRow(paraId, lineId)
           : _findFirstSentenceRow(paraId);
         if (finalRow) {
-          _alignTarget(finalRow, searchTerm, 'auto');
+          _alignTarget(finalRow, searchTerm, 'instant');
         } else {
           const finalSection = _findEnclosingSection(paraId);
           if (finalSection) {
-            finalSection.scrollIntoView({ behavior: 'auto', block: 'start' });
+            finalSection.scrollIntoView({ behavior: 'instant', block: 'start' });
           }
         }
       });
@@ -529,9 +516,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     requestAnimationFrame(find);
   }
 
-  // Section URLs (no hash) open one server-rendered section. Align its heading
-  // to the top of the viewport and keep re-aligning as the page settles — the
-  // old single 200 ms smooth scroll left late sections parked below the fold.
+  // Align the heading of the section a paragraph is in, and keep it there as
+  // the page settles.
   function _jumpToSection(paraId) {
     let attempts = 0;
     const find = () => {
@@ -542,7 +528,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
       const align = () => {
         const el = _findEnclosingSection(paraId);
-        if (el) el.scrollIntoView({ behavior: 'auto', block: 'start' });
+        if (el) el.scrollIntoView({ behavior: 'instant', block: 'start' });
       };
       align();
       _settleAlignment(align);
@@ -550,50 +536,54 @@ document.addEventListener('DOMContentLoaded', async () => {
     requestAnimationFrame(find);
   }
 
-  // Shared handler for links that jump to a paragraph/line in this book.
+  /** Scroll to a passage that is already on the page (see loadedTarget). */
+  function _showLoaded({ block, para, line }, searchTerm = '') {
+    window.dispatchEvent(new Event('epitaka:jump'));
+    const row = para && (line ? _findLineRow(para, line) : _findFirstSentenceRow(para));
+    if (row) _scrollToEl(row, searchTerm);
+    else scrollToBlock(block);
+  }
+
+  // Links into a section that is on the page scroll to it instead of loading
+  // it again: search hits, dictionary examples, headings.
   document.addEventListener('click', event => {
+    if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const link = event.target.closest('a[href]');
     if (!link || link.target === '_blank') return;
-
-    let url;
-    try { url = new URL(link.href, window.location.href); } catch { return; }
-    if (url.origin !== window.location.origin || url.pathname !== window.location.pathname) return;
-
-    const hash = url.hash.replace(/^#/, '');
-    if (!hash) return;
-    const hashParts = hash.split('-');
-    const paraId = parseInt(hashParts[0], 10);
-    if (isNaN(paraId)) return;
-
-    const lineId = parseInt(hashParts[1], 10);
-    let target = !isNaN(lineId)
-      ? _findLineRow(paraId, lineId)
-      : _findFirstSentenceRow(paraId);
-    if (!target) {
-      const section = _findEnclosingSection(paraId);
-      _openSection(section);
-      target = !isNaN(lineId)
-        ? _findLineRow(paraId, lineId)
-        : _findFirstSentenceRow(paraId) || section;
-    }
-    if (target) {
-      event.preventDefault();
-      history.pushState(null, '', url.hash);
-      window.dispatchEvent(new Event('epitaka:jump'));
-      _scrollToEl(target, url.searchParams.get('q') || hitQuery());
-    }
+    const target = loadedTarget(link.href);
+    if (!target) return;
+    event.preventDefault();
+    const url = new URL(link.href);
+    history.pushState(null, '', url.pathname + url.hash);
+    _showLoaded(target, url.searchParams.get('q') || hitQuery());
   });
 
-  // ── Deep-link: read hash fragment #para_id-line_id and scroll ──
+  // Back / forward between such jumps.
+  window.addEventListener('popstate', () => {
+    const target = loadedTarget(window.location.href);
+    if (!target) { if (currentSection()) window.location.reload(); return; }
+    const { place } = history.state || {};
+    if (place) _returnTo(place); else _showLoaded(target);
+  });
+
+  /** Back to where the reader was: the paragraph and its height on screen. */
+  function _returnTo({ para, top }) {
+    const el = document.querySelector(`.para-group[data-para-id="${Number(para)}"]`) || sectionBlock(para);
+    if (el) window.scrollBy({ top: el.getBoundingClientRect().top - top, behavior: 'instant' });
+    return !!el;
+  }
+
+  // ── Where to start: the place left by a reload or the back button, the
+  //    #para-line of the link, or simply the top: the section comes first ──
+  const { place } = history.state || {};
   const hash = window.location.hash.replace(/^#/, '');
   const jumpSearchTerm = new URLSearchParams(window.location.search).get('q') || hitQuery();
-  if (hash) {
+  if (place && currentSection() && _returnTo(place)) {
+    _settleAlignment(() => _returnTo(place));
+  } else if (hash) {
     const parts = hash.split('-');
     const paraId = parseInt(parts[0]);
     const lineId = parts.length >= 2 ? parseInt(parts[1], 10) : NaN;
     if (!isNaN(paraId)) _jumpToHash(paraId, lineId, jumpSearchTerm);
-  } else if (window.BOOK_CONFIG.paraId) {
-    // ── No hash: scroll to the active section opened by the server ──
-    _jumpToSection(window.BOOK_CONFIG.paraId);
   }
 });
