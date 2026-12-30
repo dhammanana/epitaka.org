@@ -41,13 +41,12 @@ from ..services import descriptions as descriptions_svc
 from ..services import pali_scripts as pali_scripts_svc
 from ..services import nissaya as nissaya_svc
 from ..services import jump as jump_svc
+from ..services import daily as daily_svc
 from ..config import Config
 
 import os
 import re
 import json
-import bisect
-from collections import defaultdict
 
 _SHARE_LINK_REDIRECT_TEMPLATE = "app_redirect.html"
 
@@ -73,7 +72,7 @@ _ROOT_FILES_DIR = os.path.join(
 bp = Blueprint("main", __name__)
 
 # Rendered book-page HTML cache. The book page is the most expensive route
-# (TOC + ref_links bulk queries + Jinja render of a long TOC) and crawlers
+# (TOC bulk queries + Jinja render of a long TOC) and crawlers
 # re-hit the same URLs constantly. Bounded LRU so memory stays flat on the
 # small VPS; strings are cached (not Response objects) so each request gets
 # a fresh response to finalize.
@@ -180,7 +179,8 @@ def index(lang):
     # `/<lang>/` constantly. Keyed on asset version too, so a deploy can
     # never serve pages pointing at old bundles beyond the TTL.
     script = pali_scripts_svc.render_script(lang)
-    cache_key = (lang, script, get_asset_version())
+    day = daily_svc.today()
+    cache_key = (lang, script, day, get_asset_version())
     cached_html = _INDEX_PAGE_CACHE.get(cache_key)
     if cached_html is not None:
         return make_response(cached_html)
@@ -195,6 +195,7 @@ def index(lang):
         library=_home_library(
             hierarchy, names, pali_scripts_svc.get_book_names(script)
         ),
+        daily=daily_svc.passage_of_the_day(lang, day),
         total_books=len(hierarchy),
         base_url=Config.BASE_URL,
         site_url=seo.site_base(),
@@ -1267,107 +1268,6 @@ def book(lang, book_id, section_path=None):
             )
             book_links_by_line = group_book_links_by_line(book_links_html, lang)
 
-        # ── Pre-compute ref_links: map each numbered paragraph (level=10)
-        #    in the current book to matching paragraphs in related books ────
-        #    Structure:
-        #      {src_num_para_id: {ref_type: [{book_id, para_id, slug, num_title}]}}
-        #    Where src_num_para_id is the para_id of a level-10 numbered item
-        #    (like "1", "2", "3") within a section, and slug is from the parent
-        #    level<10 heading in the related book.
-        bookinfo = hierarchy.get(book_id, {})
-        ref_types = {
-            "mula_ref": bookinfo.get("mula_ref", []),
-            "attha_ref": bookinfo.get("attha_ref", []),
-            "tika_ref": bookinfo.get("tika_ref", []),
-        }
-        # ── Query all level=10 numbered items directly (user's requirement:
-        #    "query level=10 inside headings under current section")
-        #    and match them by title with related books.
-        #    NOTE: get_book_toc() returns only level<=6 — we query level=10
-        #    directly from headings table.
-        #
-        #    Batched: instead of running 2 queries per numbered item per
-        #    related book (thousands of round-trips), load every related
-        #    book's headings in two bulk queries and match in memory.
-        cursor.execute(
-            """
-            SELECT title, para_id FROM headings
-            WHERE book_id = ? AND level = 10
-            ORDER BY para_id
-        """,
-            (book_id,),
-        )
-        numbered_items = cursor.fetchall()
-
-        ref_book_ids = sorted({bid for ids in ref_types.values() for bid in ids})
-
-        # Bulk index: (book_id, num_title) -> first para_id for level-10 items
-        level10_index = defaultdict(list)
-        # Bulk index: book_id -> [(para_id, title)] for parent slug lookup
-        parent_index = defaultdict(list)
-        if ref_book_ids:
-            placeholders = ",".join("?" * len(ref_book_ids))
-            cursor.execute(
-                f"""
-                SELECT book_id, title, para_id FROM headings
-                WHERE book_id IN ({placeholders}) AND level = 10
-                ORDER BY book_id, title, para_id
-            """,
-                ref_book_ids,
-            )
-            for r in cursor.fetchall():
-                level10_index[(r["book_id"], r["title"])].append(r["para_id"])
-
-            cursor.execute(
-                f"""
-                SELECT book_id, para_id, title FROM headings
-                WHERE book_id IN ({placeholders}) AND level < 10
-                ORDER BY book_id, para_id
-            """,
-                ref_book_ids,
-            )
-            for r in cursor.fetchall():
-                parent_index[r["book_id"]].append((r["para_id"], r["title"]))
-
-        # Precompute sorted parent para lists once per related book
-        parent_paras = {
-            bid: [p for p, _ in parents] for bid, parents in parent_index.items()
-        }
-
-        ref_links = {}
-        for ni in numbered_items:
-            num_title = ni["title"]
-            num_pid = ni["para_id"]
-            if not num_title:
-                continue
-            entry = {}
-            for rtype, book_ids in ref_types.items():
-                refs = []
-                for bid in book_ids:
-                    matches = level10_index.get((bid, num_title))
-                    if not matches:
-                        continue
-                    dst_pid = matches[0]
-                    # Find parent level<10 heading for section slug (bisect)
-                    parents = parent_index.get(bid, [])
-                    para_list = parent_paras.get(bid, [])
-                    idx = bisect.bisect_right(para_list, dst_pid) - 1
-                    if idx >= 0 and parents[idx][1]:
-                        dst_slug = section_slug(parents[idx][1], parents[idx][0])
-                    else:
-                        dst_slug = ""
-                    info = hierarchy.get(bid, {})
-                    refs.append(
-                        {
-                            "book_id": bid,
-                            "book_name": info.get("book_name", bid),
-                            "para_id": dst_pid,
-                            "num_title": num_title,
-                            "slug": dst_slug,
-                        }
-                    )
-                if refs:
-                    entry[rtype] = refs
         # ── Inline section outline: the level-10 numbered items inside the
         #    active section, listed at the top of its content so readers can
         #    see (and jump to) the section's structure ──
@@ -1609,7 +1509,6 @@ def book(lang, book_id, section_path=None):
         page_url=page_url,
         book_jsonld=book_ld,
         bookref=bookref,
-        ref_links=ref_links,
         toc=toc,
         base_url=Config.BASE_URL,
         lang=lang,

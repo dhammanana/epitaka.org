@@ -16,7 +16,7 @@ import { addShortcuts, openShortcutHelp } from './shortcuts.js';
 import './pali-text.js'; // transliterates .pali-text rows into the reader's script
 
 const { baseUrl, lang } = pageConfig();
-const EXAMPLES = ['mn 10', 'sn 56.11', 'dhp 183', 'satipaṭṭhāna'];
+const EXAMPLES = ['mn 10', 'sn 56.11', 'dhp 183', 'd i 47', 'satipaṭṭhāna'];
 
 let overlay, input, list, returnFocus;
 let booksOnly = false;
@@ -29,7 +29,7 @@ const hooks = {};
 export function setPaletteHooks(next) { Object.assign(hooks, next); }
 
 export const searchUrl = q => `${baseUrl}/${lang}/search?q=${encodeURIComponent(q)}`;
-export const passageUrl = (r, line = '') =>
+export const passageUrl = (r, line = r.line_id || '') =>
   `${baseUrl}/${lang}/book/${encodeURIComponent(r.book_id)}${r.slug ? `/${encodeURIComponent(r.slug)}` : ''}#${r.para_id}${line ? `-${line}` : ''}`;
 
 export function toggleTheme() {
@@ -159,7 +159,7 @@ function update() {
       if (signal.aborted) return;
       const groups = resultGroups(q, data, words);
       render(groups);
-      if (!items.length) list.innerHTML = '<div class="pal-empty">No book matches. Try a Pāli or English name, or a reference such as “dn 16”.</div>';
+      if (!items.length) list.innerHTML = '<div class="pal-empty">No book matches. Try a Pāli or English name, a reference such as “dn 16”, or a printed page such as “d i 47”.</div>';
     } catch (err) {
       if (signal.aborted) return;
       list.insertAdjacentHTML('beforeend', `<div class="pal-empty">${err?.status === 429

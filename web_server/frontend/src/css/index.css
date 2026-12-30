@@ -97,6 +97,14 @@ body::before {
   font-weight: 600;
 }
 
+/* ── Today's passage ─────────────────────────────── */
+.home-daily { width: min(640px, 100%); }
+.home-daily blockquote { margin: 0; text-wrap: balance; }
+.home-daily .daily-translation { margin: 0 0 0.8rem; font: 400 1.25rem/1.55 var(--font-serif); color: var(--text); }
+.home-daily .daily-pali { margin: 0 0 0.9rem; font-size: 1rem; line-height: 1.6; color: var(--muted); cursor: inherit; }
+#daily-link { display: inline-flex; align-items: center; gap: 6px; font: 600 0.85rem var(--font-sans); color: var(--accent); text-decoration: none; }
+#daily-link:hover { text-decoration: underline; }
+
 /* ── Native app download grid ────────────────────── */
 .landing-apps {
   display: flex;

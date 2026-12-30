@@ -131,6 +131,11 @@ function init() {
   const quick = bindTopbar();
 
   bindSettingsModal();
+  addShortcuts('Search and go', [{
+    keys: ['p'], label: 'Read today’s passage',
+    when: () => !!document.getElementById('daily-link'),
+    run: () => document.getElementById('daily-link').click(),
+  }]);
   addShortcuts('Panels', [{ keys: ['s'], label: 'Settings', run: quick.toggle }]);
   renderRecent();
   bindLibrary();

@@ -4,6 +4,7 @@
 One query, three kinds of answer, best first:
 
   refs      "mn 10", "SN 56.11", "dhp 183"  → the exact sutta / verse
+            "d i 47", "pts dhp 12", "vri mn 1.56"  → a printed page
   books     "mulapannasa", "dhammapada-a"   → books by Pāli, English or
                                               localized name, or book id
   headings  "satipatthana"                  → suttas / chapters by title
@@ -139,6 +140,90 @@ def _resolve_ref(query, headings, refs, verses):
     return idx, (verses.get(number) if prefix == "dhp" else None), label
 
 
+# ── Printed pages ──────────────────────────────────────────────────────────
+# sentences.<edition>page holds "volume.page" on the line where a page begins
+# (volume 0 = the work has a single volume).
+
+_EDITIONS = {"pts": ("PTS", "ptspage"), "vri": ("VRI", "vripage"),
+             "myanmar": ("Myanmar", "mypage"), "thai": ("Thai", "thaipage")}
+_EDITION_WORDS = {"pts": "pts", "vri": "vri", "thai": "thai", "myanmar": "myanmar",
+                  "burmese": "myanmar", "bur": "myanmar", "mya": "myanmar", "my": "myanmar"}
+_ROMAN = ["", "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"]
+_SEP = r"[\s.,-]+"
+_PAGE_RE = re.compile(
+    rf"^(?:(?P<ed>{'|'.join(_EDITION_WORDS)}){_SEP})?(?P<abbr>[a-z]+(?:-[a-z]+)*)"
+    rf"(?:{_SEP}(?P<roman>[ivx]+){_SEP}(?P<p1>\d+)"
+    rf"|{_SEP}(?P<vol>\d+)[.:](?P<p2>\d+)"
+    rf"|{_SEP}(?P<pp>pp?[\s.]+)?(?P<p3>\d+))"
+    r"(?:\s*[-–]\s*\d+|\s*ff?\.?)?$")
+# What people type → the abbreviation in the book ids.
+_ABBR = {"dn": "d", "digha": "d", "mn": "m", "majjhima": "m", "sn": "s", "samyutta": "s",
+         "an": "a", "anguttara": "a", "vinaya": "vin", "snp": "sn", "suttanipata": "sn",
+         "iti": "it", "kp": "khp", "thag": "th", "thig": "thi", "dhammapada": "dhp",
+         "j": "jaa", "ja": "jaa", "jataka": "jaa", "miln": "mil",
+         "da": "sv", "dna": "sv", "ma": "ps", "mna": "ps", "sa": "spk", "sna": "spk",
+         "aa": "mp", "ana": "mp", "vina": "sp"}
+
+
+def abbreviation(book_id: str) -> str:
+    """'D-i' → 'D', 'Vin-ii-b' → 'Vin', 'Dhp-a' → 'Dhp-a'."""
+    return re.sub(r"-[ivx]+(?:-[a-z])?$", "", book_id)
+
+
+def page_label(edition: str, book_id: str, page: str) -> str:
+    """('pts', 'D-i', '1.47') → 'PTS D i 47'; a single volume has no numeral."""
+    volume, _, number = str(page).partition(".")
+    numeral = _ROMAN[int(volume)] if volume.isdigit() and int(volume) < len(_ROMAN) else volume
+    return " ".join(x for x in (_EDITIONS[edition][0], abbreviation(book_id), numeral,
+                                number.lstrip("0")) if x)
+
+
+def _resolve_page(query, hierarchy):
+    """[(book_id, para_id, line_id, label)] for a page reference.
+
+    Only a Roman volume, an edition name or "p." makes a number a page: "mn 10"
+    and "sn 56.11" are suttas.
+    """
+    m = _PAGE_RE.match(query)
+    if not m or not (m["ed"] or m["roman"] or m["pp"]):
+        return []
+    abbr = m["abbr"].replace("-", "")
+    abbr = _ABBR.get(abbr, abbr)
+    volume = None
+    if m["roman"]:
+        if m["roman"] not in _ROMAN:
+            return []
+        volume = _ROMAN.index(m["roman"])
+    elif m["vol"]:
+        volume = int(m["vol"])
+    page = int(m["p1"] or m["p2"] or m["p3"])
+    books = [b for b in hierarchy if _norm(abbreviation(b)).replace("-", "") == abbr]
+    editions = [_EDITION_WORDS[m["ed"]]] if m["ed"] else list(_EDITIONS)
+
+    out = []
+    with get_db() as conn:
+        for edition in editions:
+            hits = []
+            column = _EDITIONS[edition][1]
+            for bid in books:
+                best = None
+                for r in conn.execute(
+                    f"SELECT para_id, line_id, {column} AS page FROM sentences "
+                    f"WHERE book_id = ? AND {column} <> ''", (bid,)):
+                    v, _, n = r["page"].partition(".")
+                    if not (v.isdigit() and n.isdigit()):
+                        continue
+                    # A page break can be missing: then the page before it.
+                    if (volume is None or int(v) == volume) and page - 2 <= int(n) <= page \
+                            and (best is None or int(n) > best[0]):
+                        best = (int(n), r["para_id"], r["line_id"], r["page"])
+                if best:
+                    hits.append((page - best[0], bid, *best[1:3],
+                                page_label(edition, bid, best[3])))
+            out += [h for h in hits if h[0] == 0] or hits
+    return [o[1:] for o in out][:8]
+
+
 def resolve(query: str, lang: str = "en", limit: int = 12) -> dict:
     q = " ".join(_norm(query).split())
     out = {"refs": [], "books": [], "headings": []}
@@ -168,6 +253,16 @@ def resolve(query: str, lang: str = "en", limit: int = 12) -> dict:
     if hit:
         idx, para, label = hit
         out["refs"].append(heading_row(headings[idx], para, label))
+    pages = _resolve_page(q, hierarchy)
+    if pages:
+        starts = {}
+        for i, h in enumerate(headings):
+            starts.setdefault(h[0], []).append((h[1], i))
+        for bid, para, line, label in pages:
+            i = bisect.bisect_right(starts[bid], (para, len(headings))) - 1
+            row = heading_row(headings[starts[bid][max(i, 0)][1]], para, label)
+            out["refs"].append({**row, "line_id": line})
+        return out
 
     nikaya_only = q in _NIKAYA_BOOKS
     q = _NIKAYA_BOOKS.get(q, q)

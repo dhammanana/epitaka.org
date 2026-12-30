@@ -213,7 +213,7 @@ export function applySettings(s) {
 }
 
 const _readingText = selector => document.querySelectorAll(
-  ['.sentence-row', '.para-group', '.s-line', '.s-prev-line'].map(p => `${p} ${selector}`).join(','));
+  ['.sentence-row', '.para-group', '.s-line', '.s-prev-line', '.par-line:not(.par-title)'].map(p => `${p} ${selector}`).join(','));
 
 // ── Layout: sentence vs. paragraph grouping, stacked vs. side by side ──
 // Paragraph mode is built entirely in the browser from the existing

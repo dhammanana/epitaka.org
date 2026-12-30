@@ -12,6 +12,7 @@ from ..utils.text import markdown_to_html
 from ..services.books import load_hierarchy
 from ..services.toc   import get_section_sentences
 from ..services.links import load_section_book_links
+from ..services import parallel
 from ..services.nissaya import get_heading_nissaya_map
 from .fts_search import register_search_route
 
@@ -178,6 +179,36 @@ def get_related_para(book_id, para_id):
                 response[key] = found[0]
 
     return jsonify(response)
+
+
+# ── Side panel: the same passage in the related books ─────────────────────────
+
+@bp.route('/book/<book_id>/context')
+def api_section_context(book_id):
+    """Related passages, sutta reference and page numbers of one section."""
+    para_id = request.args.get('para_id', type=int)
+    if not para_id:
+        return jsonify({'error': 'para_id required'}), 400
+    with get_db() as conn:
+        data = parallel.section_context(conn, book_id, para_id)
+    if data is None:
+        return jsonify({'error': 'Unknown book'}), 404
+    return _cacheable(data)
+
+
+@bp.route('/book/<book_id>/passage/<int:para_id>')
+def api_passage(book_id, para_id):
+    with get_db() as conn:
+        data = parallel.passage(conn, book_id, para_id, request.args.get('lang', ''))
+    if data is None:
+        return jsonify({'error': 'Unknown book'}), 404
+    return _cacheable(data)
+
+
+def _cacheable(data):
+    response = jsonify(data)
+    response.headers['Cache-Control'] = 'public, max-age=3600'
+    return response
 
 
 # ── Book links ─────────────────────────────────────────────────────────────────

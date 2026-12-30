@@ -1,1 +1,1 @@
-import{b as m}from"./settings-C18UXyrf.chunk.js";import"./palette-mRZSP4xE.chunk.js";m();
+import{b as m}from"./settings-BGa7qBRe.chunk.js";import"./palette-BV1IlCIX.chunk.js";m();

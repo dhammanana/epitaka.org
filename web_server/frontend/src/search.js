@@ -75,7 +75,8 @@ function go(change, { replace = false } = {}) {
 }
 
 /* "mn 10" typed here is a place, not a phrase: offer the passage itself. */
-const REFERENCE = /^[a-z]{1,8}\.?\s*\d+([.:\s–-]*\d+)*$/i;
+// "mn 10", "sn 56.11", and printed pages: "d i 47", "pts dhp 12", "vri mn 1.56".
+const REFERENCE = /^((pts|vri|thai|my|mya|myanmar|burmese)\s+)?[a-z]{1,12}(-[a-z]+)*\.?[\s.]*([ivx]+[\s.,]+|pp?[.\s]+)?\d+([.:\s–-]*\d+)*$/i;
 async function referenceCards() {
   const q = toRoman(state.q);
   if (!REFERENCE.test(q)) return '';

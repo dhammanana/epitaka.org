@@ -59,9 +59,6 @@
         tika_ref:  {{ bookref.tika_ref  | tojson }},
       }
     };
-    // Pre-computed ref links: {source_para_id: {ref_type: [{book_id, para_id, slug}, ...]}}
-    // Built server-side for direct navigation (no API calls).
-    window.REF_LINKS = {{ ref_links | tojson }};
   </script>
 
   {% include '_analytics.html' %}

@@ -92,6 +92,18 @@
       <ul></ul>
     </section>
 
+    {# Today's passage: a different verse every day, see services/daily.py #}
+    {% if daily %}
+    <section class="home-daily" aria-label="Today's passage">
+      <p class="landing-apps-label">Today's passage</p>
+      <blockquote>
+        <p class="daily-translation" lang="{{ daily.lang }}">{% for line in daily.translation %}{{ line | safe }}{% if not loop.last %}<br>{% endif %}{% endfor %}</p>
+        <p class="daily-pali pali-text" lang="pi">{% for line in daily.pali %}{{ line | safe }}{% if not loop.last %}<br>{% endif %}{% endfor %}</p>
+      </blockquote>
+      <a id="daily-link" href="{{ base_url }}/{{ lang }}/book/{{ daily.book_id }}/{{ daily.slug }}#{{ daily.para_id }}">{{ daily.ref }} {{ icon('arrow', 16) }}</a>
+    </section>
+    {% endif %}
+
     {# The mūla books are server-rendered; home JS loads the other layers. #}
     <section class="home-library" aria-label="Library">
       <div class="lib-bar">

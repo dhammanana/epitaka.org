@@ -75,6 +75,7 @@ export function initQuickSettings({ openFull, onApply }) {
         </fieldset>
         ${langs.length ? `<label class="qs-row"><span class="qs-name">Translation language</span>
           <select name="qs-lang">${langs.map((a, i) => `<option value="${i}" ${a.classList.contains('selected') ? 'selected' : ''}>${esc(a.querySelector('.lang-native')?.textContent || a.textContent.trim())}</option>`).join('')}</select></label>` : ''}
+        <button type="button" class="qs-keys" data-open-shortcuts>${icon('keyboard')} Keyboard shortcuts <kbd>?</kbd></button>
       </div>
       <div class="qs-foot">
         <button type="button" class="qs-reset">Reset</button>
@@ -100,6 +101,7 @@ export function initQuickSettings({ openFull, onApply }) {
         const size = (parseInt(loadSettings(lang).fontSize, 10) || 22) + Number(step.dataset.step);
         change({ fontSize: Math.min(MAX, Math.max(MIN, size)) });
       } else if (e.target.closest('.qs-close')) close();
+      else if (e.target.closest('.qs-keys')) close(); // the dialog opens from [data-open-shortcuts]
       else if (e.target.closest('.qs-more')) { close(); openFull(); }
       else if (e.target.closest('.qs-reset')) {
         const { fontSize, readerFont, paliColor, transColor, pali, translation, layout } = defaultSettings();

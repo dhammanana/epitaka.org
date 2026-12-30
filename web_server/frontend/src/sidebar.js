@@ -414,7 +414,7 @@ function bindBackdrop() {
       const target = e.target;
       if (!target.closest('#sb-root')
           && !target.closest('#toc-toggle-btn')
-          && !target.closest('.sentence-row .pali-text')) {
+          && !target.closest(':is(.para-group, .par-line) .pali-text')) {
         close();
       }
     }

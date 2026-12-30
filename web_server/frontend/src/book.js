@@ -28,12 +28,15 @@ import { initReaderNav }            from './reader-nav.js';
 import { initHitNav, hitQuery }     from './hit-nav.js';
 import { fold, queryTerms }         from './libs/util.js';
 import { initQuickSettings }        from './quick-settings.js';
+import { initParallelPanel }        from './parallel-panel.js';
+import { initCite }                 from './cite.js';
+import { setCurrentParagraph }      from './section-context.js';
 import './palette.js';
 
 import { auth, getIdToken }         from './auth/auth.js';
 
 // ── Config injected from book.html ────────────────────────────
-const { bookId, baseUrl, lang, bookref } = window.BOOK_CONFIG;
+const { bookId, baseUrl, lang } = window.BOOK_CONFIG;
 
 // ── DOM refs ──────────────────────────────────────────────────
 const settingsBtn    = document.getElementById('settings-btn');
@@ -48,103 +51,6 @@ applyTheme();
 // Owns: library tree, search panel, table of contents, dictionary toggle.
 // ════════════════════════════════════════════
 const sidebar = initSidebar({ bookId });
-
-// ── Sentence-row observer for granular ref-link tracking ───────────
-// When a sentence row enters the viewport, find the nearest numbered
-// item para_id in REF_LINKS that is <= the sentence's para_id, and
-// update the M/A/Ṭ buttons accordingly.
-const refLinks = window.REF_LINKS || {};
-const sortedRefPids = Object.keys(refLinks).map(Number).sort((a, b) => a - b);
-
-function findNearestRefParaId(sentenceParaId) {
-  // Find the largest ref_links key that is <= sentenceParaId
-  let lo = 0, hi = sortedRefPids.length - 1, best = -1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >>> 1;
-    if (sortedRefPids[mid] <= sentenceParaId) {
-      best = sortedRefPids[mid];
-      lo = mid + 1;
-    } else {
-      hi = mid - 1;
-    }
-  }
-  return best;
-}
-
-const sentinelObserver = new IntersectionObserver(entries => {
-  let bestParaId = Infinity;
-  for (const entry of entries) {
-    if (!entry.isIntersecting) continue;
-    // Extract paraId from the element ID: p-{paraId}-l-{lineId}
-    // Pick the smallest (topmost) visible para_id = user's reading position
-    const id = entry.target.id;
-    const m = id && id.match(/^p-(\d+)-l-\d+$/);
-    if (m) {
-      const pid = parseInt(m[1]);
-      if (pid < bestParaId) bestParaId = pid;
-    }
-  }
-  if (bestParaId < Infinity) {
-    const nearest = findNearestRefParaId(bestParaId);
-    if (nearest > 0) {
-      updateCrossRefLinks(nearest);
-    }
-  }
-}, { rootMargin: '0px 0px -10% 0px' });
-
-// Observe sentence rows inside the open section
-function observeSentenceRows() {
-  document.querySelectorAll('.section-content.open .sentence-row')
-    .forEach(el => sentinelObserver.observe(el));
-}
-observeSentenceRows();
-
-
-
-// ════════════════════════════════════════════
-// Cross-reference links
-// (Pāli transliteration lives in pali-text.js — a shared module plus a
-// MutationObserver, so async content needs no per-call-site re-application.)
-// ════════════════════════════════════════════
-
-function updateCrossRefLinks(paraId) {
-  const types = ['mula_ref', 'attha_ref', 'tika_ref'];
-  const prefixes = { mula_ref: 'ref-mula', attha_ref: 'ref-attha', tika_ref: 'ref-tika' };
-  const refLinks = window.REF_LINKS || {};
-
-  // Look up pre-computed links for this para_id
-  const paraRefs = refLinks[paraId];
-
-  if (paraRefs) {
-    // Use direct links from pre-computed data
-    for (const key of types) {
-      const entries = paraRefs[key] || [];
-      for (let i = 0; i < entries.length; i++) {
-        const el = document.getElementById(`${prefixes[key]}-${i + 1}`);
-        if (el) {
-          const e = entries[i];
-          const dstPath = [lang, 'book', e.book_id, e.slug].filter(Boolean).join('/');
-          el.href = baseUrl + '/' + dstPath + '#' + e.para_id;
-        }
-      }
-    }
-  } else {
-    // Fallback: no pre-computed links — use book_ref route
-    // This happens when no section heading is visible (e.g. intro paragraphs)
-    for (const key of types) {
-      const refs = bookref[key] || [];
-      for (let i = 0; i < refs.length; i++) {
-        const el = document.getElementById(`${prefixes[key]}-${i + 1}`);
-        if (el) {
-          el.href = `${baseUrl}/${lang}/book_ref/${refs[i].book_id}?ref=${bookId}&para_id=${paraId}`;
-        }
-      }
-    }
-  }
-
-  // Sync mobile dropdown ref links
-  _syncMobileRefLinks();
-}
 
 // ════════════════════════════════════════════
 // Book-link badges: move to end of paragraph in flow mode
@@ -225,22 +131,6 @@ settingsForm.addEventListener('submit', e => {
 // ════════════════════════════════════════════
 // Topbar "more" dropdown (mobile settings menu)
 // ════════════════════════════════════════════
-
-function _syncMobileRefLinks() {
-  const mula1   = document.getElementById('ref-mula-1');
-  const attha1  = document.getElementById('ref-attha-1');
-  const tika1   = document.getElementById('ref-tika-1');
-  const mM      = document.getElementById('ref-mula-mobile');
-  const mA      = document.getElementById('ref-attha-mobile');
-  // For tika with only one ref, sync the direct link button
-  const mTGroup = document.getElementById('topbar-more-tika-group');
-  if (mula1 && mM) mM.href = mula1.href;
-  if (attha1 && mA) mA.href = attha1.href;
-  // If tika has only 1 ref, sync the group button itself as a link
-  if (tika1 && mTGroup && !mTGroup.querySelector('.topbar-more__tika-menu')) {
-    mTGroup.querySelector('.topbar-more__ref-btn')?.setAttribute('href', tika1.href);
-  }
-}
 
 function _initTopbarMore() {
   const menu = document.getElementById('topbar-more-menu');
@@ -454,10 +344,11 @@ document.addEventListener('DOMContentLoaded', async () => {
   _initTopbarMore();
 
   initReaderNav({ bookId, lang, sidebar, toggleSettings: quickSettings.toggle });
+  initParallelPanel();
+  initCite();
   initHitNav();
   _initHistoryTracking();
   _fetchHeadingTranslations();
-  _syncMobileRefLinks();
 
   // ── Helper: find the enclosing section block for a given para_id ──
   function _findEnclosingSection(paraId) {
@@ -495,8 +386,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (content && !content.classList.contains('open')) {
       content.classList.add('open');
       content.setAttribute('aria-hidden', 'false');
-      // Observe newly-revealed sentence rows for ref-link tracking
-      content.querySelectorAll('.sentence-row').forEach(el => sentinelObserver.observe(el));
     }
   }
 
@@ -552,6 +441,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       paragraph.classList.remove('jump-target-highlight');
       void paragraph.offsetWidth;
       paragraph.classList.add('jump-target-highlight');
+      if (paragraph.matches('.para-group')) setCurrentParagraph(paragraph);
       _highlightSearchTerm(paragraph, searchTerm);
       el.scrollIntoView({ behavior: 'smooth', block: 'center' });
       setTimeout(() => paragraph.classList.remove('jump-target-highlight'), 5000);
@@ -564,6 +454,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const paragraph = el.closest('.para-group') || el;
     void paragraph.offsetWidth;
     paragraph.classList.add('jump-target-highlight');
+    if (paragraph.matches('.para-group')) setCurrentParagraph(paragraph);
     _highlightSearchTerm(paragraph, searchTerm);
     el.scrollIntoView({ behavior, block: 'center' });
     setTimeout(() => paragraph.classList.remove('jump-target-highlight'), 5000);
