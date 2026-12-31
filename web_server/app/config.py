@@ -48,6 +48,17 @@ class Config:
     FIREBASE_SERVICE_ACCOUNT_JSON = os.environ.get(
         "FIREBASE_SERVICE_ACCOUNT_JSON", "serviceAccountKey.json"
     )
+    # Supabase holds the accounts of the app and the community chat. Both values
+    # are public (row-level security guards the data).
+    SUPABASE_URL = os.environ.get(
+        "SUPABASE_URL", "https://rqqcaxcjlyfsbkdiudpw.supabase.co"
+    ).rstrip("/")
+    SUPABASE_KEY = os.environ.get(
+        "SUPABASE_KEY", "sb_publishable_K_isIlTFfme9lPWa-J3eyA_NsLL8D9H"
+    )
+    # "1" = the website signs in with Supabase (the app's accounts) and shows the
+    # chat. Set it once the chat migration has run; until then Firebase is used.
+    COMMUNITY = os.environ.get("COMMUNITY", "") == "1"
     DPD_GRAMMAR = False
     DPD_IPA = False
 

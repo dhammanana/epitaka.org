@@ -1,70 +1,64 @@
 /**
  * auth.js
- * ───────────────────────────────────────────────────────────
- * Firebase Authentication (Google + Facebook).
- * After sign-in, syncs the user to our Flask/SQLite backend
- * via POST /api/auth/sync.
+ * The signed-in reader. Two sign-in services stand behind the same few
+ * functions: Supabase (shared with the app and the chat) when the server says
+ * so in window.AUTH_CONFIG, otherwise Firebase. The profile (name, picture) is
+ * the site's own and comes from /api/auth/sync.
  *
- * Exports a tiny reactive state so every module can subscribe
- * to auth changes without coupling to Firebase directly.
+ * Nothing here may throw while loading: without a sign-in service the site
+ * simply runs signed-out.
  */
+const baseUrl = (window.BOOK_CONFIG || window.PAGE_CONFIG || {}).baseUrl || '';
 
-import { initializeApp }            from 'firebase/app';
-import {
-  getAuth,
-  onAuthStateChanged,
-  signInWithPopup,
-  signOut,
-  GoogleAuthProvider,
-  FacebookAuthProvider,
-} from 'firebase/auth';
-
-// ── Initialise ───────────────────────────────────────────────
-// window.FIREBASE_CONFIG is injected by book.html from Flask.
-// Must never throw: an invalid/missing key would otherwise kill every
-// module bundle that imports this file (reader scroll, sidebar, …).
-// When Firebase is unavailable the site simply runs signed-out.
-let firebaseAuth = null;
-let googleProvider = null;
-let facebookProvider = null;
-try {
-  const app = initializeApp(window.FIREBASE_CONFIG);
-  firebaseAuth = getAuth(app);
-  googleProvider = new GoogleAuthProvider();
-  facebookProvider = new FacebookAuthProvider();
-} catch (e) {
-  console.warn('[auth] Firebase unavailable, running signed-out:', e?.message || e);
-}
-export { firebaseAuth };
-
-// ── Reactive state ────────────────────────────────────────────
-// _profile is the SQLite-backed profile (richer than Firebase user).
-let _firebaseUser = null;
-let _profile      = null;          // { uid, display_name, email, photo_url }
-const _listeners  = new Set();
+let provider = null;
+let _user = null;    // { id, name, email, photo }
+let _profile = null; // { uid, display_name, email, photo_url }
+const listeners = new Set();
+const emit = () => listeners.forEach(fn => fn(_user, _profile));
 
 export const auth = {
-  get user()    { return _firebaseUser; },
+  get user() { return _user; },
   get profile() { return _profile; },
-  get loggedIn(){ return !!_firebaseUser; },
-  onChange(fn)  {
-    _listeners.add(fn);
-    fn(_firebaseUser, _profile);          // immediate call
-    return () => _listeners.delete(fn);
+  get loggedIn() { return !!_user; },
+  get providers() { return provider?.providers || ['google']; },
+  onChange(fn) {
+    listeners.add(fn);
+    fn(_user, _profile);
+    return () => listeners.delete(fn);
   },
 };
 
-function _emit() {
-  _listeners.forEach(fn => fn(_firebaseUser, _profile));
+/** Resolves once it is known whether somebody is signed in. */
+export const authReady = (async () => {
+  try {
+    provider = window.AUTH_CONFIG?.community
+      ? await import('./supabase-provider.js') : await import('./firebase-provider.js');
+    await new Promise(resolve => {
+      provider.onUser(async user => {
+        _user = user;
+        _profile = user ? await sync(user) : null;
+        emit();
+        resolve();
+      });
+    });
+  } catch (err) {
+    console.warn('[auth] sign-in unavailable:', err?.message || err);
+  }
+})();
+
+async function sync(user) {
+  try {
+    const res = await authFetch(`${baseUrl}/api/auth/sync`, { method: 'POST' });
+    if (res.ok) return await res.json();
+  } catch (err) {
+    console.warn('[auth] sync failed', err);
+  }
+  return { uid: user.id, display_name: user.name, email: user.email, photo_url: user.photo };
 }
 
-// ── Firebase token helper ─────────────────────────────────────
-export async function getIdToken() {
-  if (!_firebaseUser) return null;
-  return _firebaseUser.getIdToken();
-}
+export const getIdToken = async () => (_user && provider ? provider.token() : null);
 
-/** Authenticated fetch — adds Bearer token automatically. */
+/** fetch() that says who is asking. */
 export async function authFetch(url, options = {}) {
   const token = await getIdToken();
   return fetch(url, {
@@ -77,71 +71,19 @@ export async function authFetch(url, options = {}) {
   });
 }
 
-// ── Sync with SQLite backend ──────────────────────────────────
-async function syncWithBackend(firebaseUser) {
-  if (!firebaseUser) return null;
-  try {
-    const token = await firebaseUser.getIdToken();
-    const res   = await fetch(`${window.BOOK_CONFIG.baseUrl}/api/auth/sync`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-    });
-    if (res.ok) return await res.json();
-  } catch (e) {
-    console.warn('Auth sync failed', e);
-  }
-  // Fallback: construct profile from Firebase data
-  return {
-    uid:          firebaseUser.uid,
-    display_name: firebaseUser.displayName || '',
-    email:        firebaseUser.email || '',
-    photo_url:    firebaseUser.photoURL || '',
-  };
+export async function signIn(name = 'google') {
+  if (!provider) throw new Error('Sign-in is not available right now.');
+  return provider.signIn(name);
 }
 
-// ── Auth state observer ────────────────────────────────────────
-if (firebaseAuth) {
-  onAuthStateChanged(firebaseAuth, async fbUser => {
-    _firebaseUser = fbUser;
-    _profile      = fbUser ? await syncWithBackend(fbUser) : null;
-    _emit();
-  });
-}
+export const signOutUser = async () => provider?.leave();
 
-function _requireAuth() {
-  if (!firebaseAuth) throw new Error('Sign-in is not configured on this server.');
-}
-
-// ── Sign in ────────────────────────────────────────────────────
-export async function signInWithGoogle() {
-  _requireAuth();
-  const result = await signInWithPopup(firebaseAuth, googleProvider);
-  return result.user;
-}
-
-export async function signInWithFacebook() {
-  _requireAuth();
-  const result = await signInWithPopup(firebaseAuth, facebookProvider);
-  return result.user;
-}
-
-export async function signOutUser() {
-  if (!firebaseAuth) return;
-  await signOut(firebaseAuth);
-}
-
-// ── Update profile (name / avatar) via Flask API ──────────────
 export async function updateProfile({ display_name, photo_url }) {
-  const body = {};
-  if (display_name !== undefined) body.display_name = display_name;
-  if (photo_url    !== undefined) body.photo_url    = photo_url;
-
-  const res = await authFetch(`${window.BOOK_CONFIG.baseUrl}/api/auth/profile`, {
-    method: 'PATCH',
-    body:   JSON.stringify(body),
+  const res = await authFetch(`${baseUrl}/api/auth/profile`, {
+    method: 'PATCH', body: JSON.stringify({ display_name, photo_url }),
   });
   if (!res.ok) throw new Error(await res.text());
   _profile = await res.json();
-  _emit();
+  emit();
   return _profile;
 }

@@ -31,6 +31,7 @@ import { fold, queryTerms }         from './libs/util.js';
 import { initQuickSettings }        from './quick-settings.js';
 import { initParallelPanel }        from './parallel-panel.js';
 import { addCiteButtons, initCite } from './cite.js';
+import { addSuggestButtons, initSuggest } from './suggest.js';
 import { initReadingFlow, scrollToBlock } from './reading-flow.js';
 import { initBookLinks }            from './book-links.js';
 import { initStudyPopup }           from './study-popup.js';
@@ -336,11 +337,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   _bindOverviewToggle();
 
   const flow = initReadingFlow({
-    onAdded: root => { addCiteButtons(root); _moveBookLinksToEndOfPara(root); },
+    onAdded: root => { addCiteButtons(root); addSuggestButtons(root); _moveBookLinksToEndOfPara(root); },
   });
   initReaderNav({ bookId, lang, flow, sidebar, toggleSettings: quickSettings.toggle });
   initParallelPanel(dir => flow?.load(dir) ?? Promise.resolve(false));
   initCite();
+  if (currentSection()) initSuggest();
   initHitNav();
   _initHistoryTracking();
   _fetchHeadingTranslations();

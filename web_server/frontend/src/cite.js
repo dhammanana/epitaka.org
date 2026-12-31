@@ -8,6 +8,7 @@
  */
 import { esc } from './libs/util.js';
 import { icon } from './libs/icons.js';
+import { toast } from './libs/toast.js';
 import { copyToClipboard } from './libs/clipboard.js';
 import { loadSettings } from './settings.js';
 import { addShortcuts } from './shortcuts.js';
@@ -95,21 +96,6 @@ function quote(group) {
   const read = selector => clean([...group.querySelectorAll(selector)]
     .filter(el => el.style.display !== 'none').map(words).join(' '));
   return [read('.pali-text'), read('.translation-text')].filter(Boolean).join('\n\n');
-}
-
-let toastTimer;
-function toast(message) {
-  let el = document.querySelector('.toast');
-  if (!el) {
-    el = document.createElement('div');
-    el.className = 'toast';
-    el.setAttribute('role', 'status');
-    document.body.appendChild(el);
-  }
-  el.textContent = message;
-  el.classList.add('show');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
 }
 
 const COPY = {

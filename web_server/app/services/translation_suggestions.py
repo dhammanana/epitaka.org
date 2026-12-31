@@ -13,7 +13,7 @@ Table layout (kept deliberately small — no pali/conflict/source_id fields):
     original_translation  snapshot of the live translation at submit time
     suggested_translation full replacement text for that line
     note                  optional short reason from the submitter
-    source                "mcp" | "app" | "web"
+    source                "mcp" | "app" | "web" | "editor"
     status                "pending" | "applied" | "rejected"
     created_at            UTC datetime (SQLite datetime('now'))
     reviewed_at           set by the reviewer when applied/rejected
@@ -22,19 +22,27 @@ Table layout (kept deliberately small — no pali/conflict/source_id fields):
 
 The public surfaces are:
   * MCP tool ``submit_translation_suggestion`` (source="mcp")
-  * HTTP ``POST /api/translation-suggestions`` (source="app", or explicit)
+  * HTTP ``POST /api/translation-suggestions`` (source="app", or explicit);
+    signed-in readers only
+
+Accepting, rejecting and undoing live in ``corrections.py``.
 """
 from __future__ import annotations
 
+import re
 import sqlite3
+from html import unescape
 
 from ..config import Config
 from ..utils.db import get_db, get_suggestions_db, get_translation_db
 from ..utils.text import sanitize_text_html
+from . import telegram
 
 MAX_SUGGESTION_CHARS = 20000
 MAX_NOTE_CHARS = 1000
-SOURCES = frozenset({"mcp", "app", "web"})
+SOURCES = frozenset({"mcp", "app", "web", "editor"})
+REASONS = frozenset({"", "meaning", "term", "typo", "missing", "other"})
+MAX_PER_USER_PER_DAY = 100
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS translation_suggestions (
@@ -63,7 +71,52 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_translation_suggestions_unique_pending
     ON translation_suggestions
        (lang, book_id, para_id, line_id, suggested_translation)
     WHERE status = 'pending';
+
+-- Every accepted change to a translation line, whatever it came from. This is
+-- what makes undo possible and what scripts/pull_corrections.py replays into
+-- the master databases before they are published.
+CREATE TABLE IF NOT EXISTS correction_history (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    lang       TEXT    NOT NULL,
+    book_id    TEXT    NOT NULL,
+    para_id    INTEGER NOT NULL,
+    line_id    INTEGER NOT NULL,
+    old_text   TEXT    NOT NULL,
+    new_text   TEXT    NOT NULL,
+    origin     TEXT    NOT NULL,           -- 'suggestion' | 'remark' | 'direct'
+    origin_id  INTEGER,
+    changed_by TEXT    NOT NULL DEFAULT '',
+    created_at TEXT    NOT NULL DEFAULT (datetime('now')),
+    undone_at  TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_correction_history_line
+    ON correction_history (lang, book_id, para_id, line_id);
+
+CREATE TABLE IF NOT EXISTS blocked_senders (
+    uid        TEXT PRIMARY KEY,
+    name       TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+-- Telegram messages waiting to be sent (services/telegram.py).
+CREATE TABLE IF NOT EXISTS notifications (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    text       TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 """
+
+# Added after the first release of the table.
+_NEW_COLUMNS = {
+    "uid": "TEXT NOT NULL DEFAULT ''",          # Firebase uid; '' for MCP
+    "sender_name": "TEXT NOT NULL DEFAULT ''",
+    "reason": "TEXT NOT NULL DEFAULT ''",       # see REASONS
+}
 
 
 class SuggestionError(ValueError):
@@ -74,7 +127,35 @@ def init_suggestions_db() -> None:
     """Create the separate suggestions database/schema (idempotent)."""
     with get_suggestions_db() as conn:
         conn.executescript(SCHEMA_SQL)
+        have = {r["name"] for r in conn.execute(
+            "PRAGMA table_info(translation_suggestions)")}
+        for name, ddl in _NEW_COLUMNS.items():
+            if name not in have:
+                conn.execute(
+                    f"ALTER TABLE translation_suggestions ADD COLUMN {name} {ddl}")
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_translation_suggestions_uid "
+            "ON translation_suggestions (uid, created_at)")
         conn.commit()
+
+
+_BRACKETED = re.compile(r"\[[^\]]*\]")
+
+
+def clean_translation(text) -> str:
+    """The stored form of a translation line: only <b>/<i> markup, the rest
+    escaped. Applying it to stored text again changes nothing.
+
+    ``[notes]`` are rendered into an HTML attribute (utils/text.py), so a
+    straight double quote may not appear inside the brackets.
+    """
+    out = sanitize_text_html(unescape(str(text or "")).strip())
+    return _BRACKETED.sub(lambda m: m.group(0).replace('"', "”"), out)
+
+
+def plain_translation(text) -> str:
+    """Stored text as a person edits it: ``&amp;`` is shown as ``&``."""
+    return unescape(str(text or ""))
 
 
 def _row_to_dict(row) -> dict:
@@ -130,6 +211,10 @@ def submit_suggestion(
     suggested_translation,
     note="",
     source="mcp",
+    uid="",
+    sender_name="",
+    reason="",
+    seen=None,
 ) -> dict:
     """Validate and store one pending translation suggestion.
 
@@ -155,7 +240,7 @@ def submit_suggestion(
         raise SuggestionError(
             f"suggested_translation too long (max {MAX_SUGGESTION_CHARS})"
         )
-    proposed = sanitize_text_html(raw_suggestion)
+    proposed = clean_translation(raw_suggestion)
     if not proposed.strip():
         raise SuggestionError("suggested_translation is required")
 
@@ -164,6 +249,10 @@ def submit_suggestion(
     note = note.strip()
     if len(note) > MAX_NOTE_CHARS:
         raise SuggestionError(f"note too long (max {MAX_NOTE_CHARS})")
+
+    reason = str(reason or "").strip().lower()
+    if reason not in REASONS:
+        raise SuggestionError("Unknown reason")
 
     # The target sentence must exist in the Pāli text.
     with get_db() as conn:
@@ -187,13 +276,21 @@ def submit_suggestion(
     if trow is None:
         raise SuggestionError("Translation line not found")
     current = trow["translation"] or ""
-    if proposed.strip() == current.strip():
+    if proposed == clean_translation(current):
         raise SuggestionError(
             "Suggestion is identical to the current translation"
         )
 
+    # The reader may have looked at an older text (the app's download, a cached
+    # page). Keeping what they saw lets the review page point that out.
+    original = current
+    if isinstance(seen, str) and seen.strip() and len(seen) <= MAX_SUGGESTION_CHARS:
+        original = clean_translation(seen)
+
     params = (lang, book_id, para_id, line_id)
     with get_suggestions_db() as sdb:
+        if uid:
+            _check_sender(sdb, uid)
         existing = sdb.execute(
             "SELECT * FROM translation_suggestions "
             "WHERE status = 'pending' AND lang = ? AND book_id = ? "
@@ -210,9 +307,10 @@ def submit_suggestion(
             cur = sdb.execute(
                 "INSERT INTO translation_suggestions "
                 "(lang, book_id, para_id, line_id, original_translation, "
-                " suggested_translation, note, source) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (*params, current, proposed, note, source),
+                " suggested_translation, note, source, uid, sender_name, reason) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (*params, original, proposed, note, source,
+                 uid, str(sender_name or "")[:80], reason),
             )
             sdb.commit()
         except sqlite3.IntegrityError:
@@ -237,48 +335,37 @@ def submit_suggestion(
         ).fetchone()
         result = _row_to_dict(row)
         result["duplicate"] = False
-        return result
+    telegram.notify_suggestion(
+        event={"mcp": "assistants", "editor": "editors"}.get(source, "readers"),
+        lang=lang, book_id=book_id, para_id=para_id, line_id=line_id,
+        old=current, new=proposed, note=note, sender=sender_name,
+    )
+    return result
 
 
-def list_suggestions(
-    *,
-    status: str = "pending",
-    lang: str | None = None,
-    book_id: str | None = None,
-    limit: int = 100,
-    offset: int = 0,
-) -> dict:
-    """List suggestions for review/administration (newest first)."""
-    limit = max(1, min(int(limit), 500))
-    offset = max(0, int(offset))
-    where = []
-    vals: list = []
-    if status:
-        if status not in {"pending", "applied", "rejected"}:
-            raise SuggestionError("Invalid status")
-        where.append("status = ?")
-        vals.append(status)
-    if lang:
-        lang = _validate_lang(lang)
-        where.append("lang = ?")
-        vals.append(lang)
-    if book_id:
-        where.append("book_id = ?")
-        vals.append(str(book_id).strip().replace("_chunks", ""))
-    where_sql = (" WHERE " + " AND ".join(where)) if where else ""
+def _check_sender(sdb, uid: str) -> None:
+    if sdb.execute(
+        "SELECT 1 FROM blocked_senders WHERE uid = ?", (uid,)
+    ).fetchone():
+        raise SuggestionError("This account can no longer send suggestions")
+    today = sdb.execute(
+        "SELECT COUNT(*) FROM translation_suggestions "
+        "WHERE uid = ? AND created_at > datetime('now', '-1 day')", (uid,)
+    ).fetchone()[0]
+    if today >= MAX_PER_USER_PER_DAY:
+        raise SuggestionError(
+            "You have reached today's limit. Please continue tomorrow.")
+
+
+def suggestions_by(uid: str, limit: int = 100) -> list[dict]:
+    """A reader's own suggestions, newest first."""
     with get_suggestions_db() as sdb:
-        total = sdb.execute(
-            f"SELECT COUNT(*) AS c FROM translation_suggestions{where_sql}",
-            vals,
-        ).fetchone()["c"]
         rows = sdb.execute(
-            "SELECT * FROM translation_suggestions"
-            f"{where_sql} ORDER BY id DESC LIMIT ? OFFSET ?",
-            [*vals, limit, offset],
-        ).fetchall()
-    return {
-        "items": [_row_to_dict(r) for r in rows],
-        "total": total,
-        "limit": limit,
-        "offset": offset,
-    }
+            "SELECT * FROM translation_suggestions WHERE uid = ? "
+            "ORDER BY id DESC LIMIT ?", (uid, limit)).fetchall()
+    return [{
+        **_row_to_dict(r),
+        "original_translation": plain_translation(r["original_translation"]),
+        "suggested_translation": plain_translation(r["suggested_translation"]),
+        "review_note": r["review_note"],
+    } for r in rows]

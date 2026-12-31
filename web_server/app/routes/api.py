@@ -3,9 +3,13 @@
 REST API routes for book content, cross-references, and related-paragraph lookup.
 Updated for new schema: pali column, level column, separate translation DBs.
 """
-from flask import Blueprint, jsonify, request
+import hmac
+import os
 
-from ..services import translation_suggestions
+from flask import Blueprint, g, jsonify, request
+
+from ..config import Config
+from ..services import corrections, telegram, translation_suggestions
 from ..utils.db   import get_db, get_translation_db
 from ..utils.ratelimit import rate_limit
 from ..utils.text import markdown_to_html
@@ -14,6 +18,8 @@ from ..services.toc   import get_section_sentences
 from ..services.links import link_preview, load_section_book_links
 from ..services import parallel
 from ..services.nissaya import get_heading_nissaya_map
+from .auth import display_name, require_auth, verify_token
+from .editor import _check_lang_permission, _current_editor, _same_origin
 from .fts_search import register_search_route
 
 bp = Blueprint('api', __name__, url_prefix='/api')
@@ -350,22 +356,29 @@ def book_link_section():
 
 # ── Translation correction suggestions ───────────────────────────────────────
 
-@bp.route('/translation-suggestions', methods=['POST'])
-@rate_limit(30, 60)
-def api_submit_translation_suggestion():
-    """Submit a translation correction for human/AI review.
+def _signed_in_editor(lang):
+    """The editor of the /review session when they work on this language."""
+    editor = _current_editor()
+    return editor if editor and _check_lang_permission(editor, lang) else None
 
-    Used by the mobile app and other clients. The live translation databases
-    are never modified here; the suggestion is stored in the separate
-    translation_suggestions.db with status='pending'.
+
+@bp.route('/translation-suggestions', methods=['POST'])
+@rate_limit(20, 60)
+def api_submit_translation_suggestion():
+    """Submit a translation correction for review (website and app).
+
+    The live translation is never changed here. Needs a signed-in reader
+    (``Authorization: Bearer <Firebase or Supabase token>``) or an editor's
+    session.
 
     Body (JSON):
-      lang                   "en" (default) or any deployed language code
-      book_id                e.g. "D-i"
-      para_id, line_id       exact sentence to correct
+      lang                   any deployed language code
+      book_id, para_id, line_id   the exact line, e.g. "D-i", 5, 2
       suggested_translation  full replacement text for that line
-      note                   optional reason (max 1000 chars)
-      source                 optional: "app" (default) | "web"
+      reason                 "", meaning, term, typo, missing or other
+      note                   optional explanation (max 1000 chars)
+      seen_translation       the text the reader saw (the app may hold an older one)
+      source                 "app" (default) or "web"
     """
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
@@ -373,16 +386,92 @@ def api_submit_translation_suggestion():
     source = str(data.get('source') or 'app').strip().lower()
     if source not in ('app', 'web'):
         return jsonify({'error': 'source must be "app" or "web"'}), 400
+    lang = data.get('lang') or 'en'
+    editor = _signed_in_editor(lang) if source == 'web' and _same_origin() else None
+    if editor:
+        who = {'uid': f"editor:{editor['id']}", 'sender_name': editor['display_name']}
+        source = 'editor'
+    else:
+        claims = verify_token()
+        if not claims:
+            return jsonify({'error': 'Please sign in to send a suggestion'}), 401
+        g.uid, g.decoded_token = claims['uid'], claims
+        who = {'uid': g.uid, 'sender_name': display_name()}
     try:
         result = translation_suggestions.submit_suggestion(
-            lang=data.get('lang') or 'en',
+            lang=lang,
             book_id=data.get('book_id'),
             para_id=data.get('para_id'),
             line_id=data.get('line_id'),
             suggested_translation=data.get('suggested_translation'),
             note=data.get('note') or '',
+            reason=data.get('reason') or '',
+            seen=data.get('seen_translation'),
             source=source,
+            **who,
         )
     except translation_suggestions.SuggestionError as exc:
         return jsonify({'error': str(exc)}), 400
     return jsonify(result), 200 if result.get('duplicate') else 201
+
+
+@bp.route('/translation-suggestions/mine')
+@require_auth
+def api_my_translation_suggestions():
+    """What the signed-in reader sent, and what became of it."""
+    return _private({'items': translation_suggestions.suggestions_by(g.uid)})
+
+
+@bp.route('/translation-lines')
+@rate_limit(120, 60)
+def api_translation_lines():
+    """The lines of one paragraph as editable text (?lang=&book_id=&para_id=).
+
+    For the super admin it also lists the waiting suggestions, so that they can
+    be settled while reading.
+    """
+    lang = request.args.get('lang', '')
+    book_id = request.args.get('book_id', '').replace('_chunks', '')
+    para_id = request.args.get('para_id', type=int)
+    tdb = get_translation_db(lang) if lang in Config.detect_translations() else None
+    if tdb is None or not para_id:
+        return jsonify({'error': 'Not found'}), 404
+    with get_db() as conn:
+        pali = conn.execute(
+            'SELECT line_id, pali FROM sentences WHERE book_id = ? AND para_id = ? '
+            'ORDER BY line_id', (book_id, para_id)).fetchall()
+    texts = {r['line_id']: r['translation'] for r in tdb.execute(
+        'SELECT line_id, translation FROM sentences WHERE book_id = ? AND para_id = ?',
+        (book_id, para_id))}
+    editor = _signed_in_editor(lang)
+    return _private({
+        'lines': [{
+            'line_id': r['line_id'],
+            'pali': markdown_to_html(r['pali'] or ''),
+            'text': translation_suggestions.plain_translation(texts[r['line_id']]),
+        } for r in pali if r['line_id'] in texts],
+        'editor': bool(editor),
+        'can_edit': bool(editor and editor['is_super']),
+        'waiting': corrections.waiting_for(lang, book_id, para_id)
+                   if editor and editor['is_super'] else [],
+    })
+
+
+@bp.route('/hooks/chat', methods=['POST'])
+def api_chat_hook():
+    """Called by the chat database (chat_notify in the app repository's
+    0002_chat.sql) so that messages and reports can reach Telegram."""
+    secret = os.environ.get('CHAT_HOOK_SECRET', '')
+    if not secret or not hmac.compare_digest(
+            request.headers.get('X-Hook-Secret', '').encode(), secret.encode()):
+        return jsonify({'error': 'Forbidden'}), 403
+    data = request.get_json(silent=True) or {}
+    text = {k: str(data.get(k) or '')[:2000] for k in ('group', 'slug', 'sender', 'text', 'reason')}
+    telegram.notify_chat(reported=data.get('event') == 'report', **text)
+    return jsonify({'ok': True})
+
+
+def _private(data):
+    response = jsonify(data)
+    response.headers['Cache-Control'] = 'no-store'
+    return response

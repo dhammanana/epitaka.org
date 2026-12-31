@@ -282,29 +282,22 @@ def api_jump():
     return jsonify(jump_svc.resolve(query, lang, limit))
 
 
-# ── Translation editor console ────────────────────────────────────────────
-# Private workspace for translators. Accounts are created only by the super
-# admin; the page itself is a thin shell — all logic lives in the editor
-# frontend bundle (frontend/src/editor.js) and the /editor/api/* blueprint.
+# ── Former translation editor ─────────────────────────────────────────────
+# Its work moved to /review (routes/review.py) and to the reader itself.
 
 
 @bp.route("/editor")
 @bp.route("/editor/")
+@bp.route("/edit")
 def editor_page():
-    # Cache-bust the editor bundle with its file mtime so browsers never serve
-    # a stale build after we rebuild the frontend.
-    v = 0
-    try:
-        bundle = os.path.join(_FRONTEND_DIST, "js", "editor.bundle.js")
-        v = int(os.path.getmtime(bundle))
-    except OSError:
-        pass
-    return render_template(
-        "editor.html",
-        base_url=Config.BASE_URL,
-        lang=Config.DEFAULT_LANG,
-        v=v,
-    )
+    return redirect(f"{Config.BASE_URL}/review", code=302)
+
+
+@bp.route("/chat")
+def chat_page():
+    if not Config.COMMUNITY:
+        abort(404)
+    return render_template("chat.html", base_url=Config.BASE_URL, lang=Config.DEFAULT_LANG)
 
 
 # ── robots.txt ─────────────────────────────────────────────────────────────
@@ -335,6 +328,7 @@ def robots_txt():
         "User-agent: Applebot-Extended\n"
         "Allow: /\n"
         "Disallow: /editor\n"
+        "Disallow: /review\n"
         "Disallow: /app\n"
         "Disallow: /static/\n"
         "Disallow: /api/\n"
@@ -350,6 +344,7 @@ def robots_txt():
         "User-agent: *\n"
         "Allow: /\n"
         "Disallow: /editor\n"
+        "Disallow: /review\n"
         "Disallow: /app\n"
         "Disallow: /static/\n"
         "Disallow: /api/\n"

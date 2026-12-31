@@ -244,3 +244,43 @@ Manual (owner) steps that complete the picture: **Bing Webmaster Tools**
 - `get_asset_version()` now keys on bundle mtime; if you rebuild assets
   twice within the same second, set `APP_VERSION` in the systemd unit to
   force a version bump (see `deploy/epitaka.service`).
+
+
+## Suggestions, review and community chat
+
+Readers suggest corrections with the pencil beside a paragraph (key `e`).
+Translators settle them on `/review` (`/editor` leads there), with their
+account from `/editor/api/editors`. Accepting changes the live
+`epitaka_<lang>.db`; every change is kept in `translation_suggestions.db` and
+can be undone. The full-text search finds the new wording after the next
+`rebuild_fts.py`.
+
+Settings in `web_server/.env` (all optional; restart after a change):
+
+| Variable | Use |
+|---|---|
+| `TELEGRAM_BOT_TOKEN` | Bot for the alerts. Who gets which alert is set on `/review` → Telegram alerts. |
+| `COMMUNITY=1` | Sign in with Supabase (the accounts of the app) and open `/chat`. Leave it out until the steps below are done. |
+| `CHAT_HOOK_SECRET` | Shared with the database for chat alerts. |
+| `SUPABASE_URL`, `SUPABASE_KEY` | Another Supabase project. |
+
+Opening the chat (once):
+
+1. Supabase → SQL Editor: run `supabase/migrations/0002_chat.sql` of the app
+   repository.
+2. Supabase → Authentication → URL Configuration: add
+   `https://epitaka.org/**` to the redirect URLs.
+3. Put `COMMUNITY=1` in `.env` and restart. Sign in on `/chat` once with Google.
+4. SQL Editor: `select chat_make_admin('your@email');`. The admin makes,
+   orders and closes groups in the chat itself.
+5. For chat alerts, choose a long random secret, set it as `CHAT_HOOK_SECRET`,
+   and store it in the database too:
+   ```sql
+   insert into chat_private.config values
+     ('hook_url', 'https://epitaka.org/api/hooks/chat'), ('hook_secret', '<the secret>')
+   on conflict (key) do update set value = excluded.value;
+   ```
+
+Before replacing a translation database on the server, bring the accepted
+corrections back into the master files, or they are lost
+(`scripts/pull_corrections.py --help`).

@@ -1,1 +1,1 @@
-import{e as m}from"./settings-U9dsO7Tg.chunk.js";import"./palette-CpoRjtaB.chunk.js";m();
+import{c as m}from"./icons-DZtXtskY.chunk.js";import"./palette-BFva6BDC.chunk.js";m();

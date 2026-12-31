@@ -1,0 +1,56 @@
+/* review.css — /review */
+.rv-login { display: grid; justify-items: stretch; gap: 14px; width: min(390px, calc(100vw - 32px)); margin: 12vh auto; padding: 32px 28px; }
+.rv-login img { justify-self: center; border-radius: 13px; }
+.rv-login h1 { font: 600 27px/1.2 var(--font-serif); text-align: center; }
+.rv-login h1 + p { margin-top: -8px; text-align: center; color: var(--muted); }
+.rv-tabs { display: flex; gap: 2px; align-self: stretch; overflow-x: auto; scrollbar-width: none; }
+.rv-tabs button { position: relative; padding: 0 13px; border: 0; background: none; color: var(--muted); font: 600 14.5px var(--font-sans); white-space: nowrap; cursor: pointer; }
+.rv-tabs button:hover { color: var(--text); }
+.rv-tabs [aria-current="page"] { color: var(--accent); box-shadow: inset 0 -3px var(--accent); }
+.rv-tabs b { margin-left: 3px; padding: 1px 7px; border-radius: 999px; background: var(--accent-light); color: var(--accent); font-size: 12px; }
+.rv-tabs b:empty { display: none; }
+.sg-icon[aria-current="page"] { background: var(--accent-light); color: var(--accent); }
+#rv-main { width: min(860px, 100%); margin: 0 auto; padding: 22px 20px 90px; }
+.rv-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; color: var(--muted); }
+.rv-filters { display: flex; gap: 8px; }
+.rv-filters select { width: auto; min-height: 40px; padding: 6px 11px; font-size: 14px; }
+.rv-list { display: grid; gap: 14px; }
+.rv-card { display: grid; gap: 11px; padding: 17px 20px 14px; scroll-margin: 80px; outline: none; transition: border-color 0.12s, box-shadow 0.12s; }
+.rv-card.is-current { border-color: var(--accent); box-shadow: 0 6px 26px rgba(90, 50, 20, 0.11); }
+.rv-card.is-undone { opacity: 0.6; }
+.rv-card header, .rv-card footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rv-card header a { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; text-decoration: none; }
+.rv-card header a:hover { text-decoration: underline; }
+.rv-card header a span { color: var(--muted); font-weight: 500; }
+.rv-lang { padding: 2px 8px; border-radius: 6px; background: var(--accent-light); color: var(--accent); font: 700 12px/1.5 var(--font-sans); text-transform: uppercase; }
+.rv-tag { padding: 2px 9px; border: 1px solid var(--border); border-radius: 999px; font-size: 12.5px; color: var(--muted); }
+.rv-pali { font: italic 400 18px/1.5 var(--font-serif); color: var(--pali-color); }
+.rv-now { font: 400 19px/1.6 var(--font-serif); }
+.rv-note { padding: 2px 0 2px 13px; border-left: 3px solid var(--border); overflow-wrap: anywhere; }
+.rv-warn { padding: 9px 13px; border-radius: 10px; background: var(--warn-soft); color: var(--warn); font-size: 14px; }
+.rv-editor { display: grid; gap: 9px; }
+.rv-terms { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 11px 14px; border-radius: 10px; background: var(--bg); font-size: 14px; }
+.rv-terms i { color: var(--accent); }
+.rv-who { color: var(--muted); font-size: 13px; }
+.rv-more { justify-self: center; margin-top: 6px; }
+.rv-keys { position: fixed; left: 0; right: 0; bottom: 0; padding: 9px; border-top: 1px solid var(--border); background: var(--surface); color: var(--muted); font-size: 13px; text-align: center; }
+.rv-keys kbd:not(:first-child) { margin-left: 12px; }
+.rv-keys kbd + kbd { margin-left: 2px !important; }
+@media (hover: none), (max-width: 640px) { .rv-keys { display: none; } }
+.rv-form { display: grid; gap: 16px; padding: 22px; margin-top: 0; }
+.rv-form h3 { font: 600 21px/1.3 var(--font-serif); }
+.rv-form code { padding: 1px 5px; border-radius: 5px; background: var(--surface); font-size: 13px; }
+.rv-list + .rv-form { margin-top: 14px; }
+.rv-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; align-items: end; }
+.rv-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.rv-chat { flex: 1 1 180px; width: auto; }
+@media (max-width: 640px) {
+  .pg-top { flex-wrap: wrap; gap: 0 6px; padding: 8px 12px 0; }
+  .rv-tabs { order: 9; width: 100%; min-height: 44px; margin: 0 -4px; }
+  #rv-main { padding: 14px 10px 40px; }
+  .rv-card { padding: 14px 14px 12px; border-radius: 14px; }
+  .rv-card footer .cm-ok, .rv-card footer [data-do="edit"], .rv-card footer [data-do="reject"] { flex: 1; min-height: 46px; }
+  .rv-card footer .pg-space { flex-basis: 100%; height: 0; }
+  .rv-filters { width: 100%; } .rv-filters select { flex: 1; }
+}
+.rv-card:has(.rv-editor:not([hidden])) footer :is([data-do="accept"], [data-do="edit"]) { display: none; }

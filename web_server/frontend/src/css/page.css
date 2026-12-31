@@ -1,0 +1,33 @@
+/* page.css — frame of the pages made by script (review, chat). */
+@import url('./themes.css');
+@import url('./community.css');
+:root {
+  --bg: #faf7f2; --surface: #ffffff; --border: #e8e0d5; --accent: #8b5e3c; --accent-light: #f5ede4;
+  --pali-color: #2d1a0d; --trans-color: #1e3a5f; --text: #2d2420; --muted: #75675c; --control-bg: #ffffff;
+  --font-serif: 'Crimson Pro', Georgia, serif; --font-sans: 'DM Sans', system-ui, sans-serif; color-scheme: light;
+}
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { font-size: 16px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 400 15px/1.5 var(--font-sans); -webkit-font-smoothing: antialiased; }
+h1, h2, h3, p { margin: 0; }
+a { color: var(--accent); }
+.ico { display: block; flex-shrink: 0; }
+button, select, input, textarea { font-family: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+kbd { display: inline-block; min-width: 20px; padding: 1px 6px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 5px; background: var(--bg); color: var(--muted); font: 500 11px/1.4 var(--font-sans); text-align: center; }
+@media (hover: none) { kbd { display: none; } }
+.pg-top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 0 20px; border-bottom: 1px solid var(--border); background: var(--surface); }
+.pg-brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text); font: 600 20px/1 var(--font-serif); text-decoration: none; white-space: nowrap; }
+.pg-brand img { border-radius: 7px; }
+.pg-space { flex: 1; }
+.pg-empty { display: grid; justify-items: center; gap: 12px; margin: 10vh auto; max-width: 420px; padding: 0 20px; text-align: center; color: var(--muted); }
+.pg-empty h2 { color: var(--text); font: 600 25px/1.3 var(--font-serif); }
+.pg-card { border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
+.pg-field { display: grid; gap: 5px; }
+.pg-field > span { font-weight: 600; font-size: 13px; color: var(--muted); }
+.pg-check { display: flex; align-items: center; gap: 10px; min-height: 34px; cursor: pointer; }
+.pg-check input { width: 18px; height: 18px; accent-color: var(--accent); }
+.toast { position: fixed; bottom: 26px; left: 50%; z-index: 900; transform: translate(-50%, 10px); max-width: calc(100vw - 32px); padding: 11px 17px; border-radius: 11px; background: var(--text); color: var(--bg); font: 500 14px/1.4 var(--font-sans); opacity: 0; pointer-events: none; transition: opacity 0.15s, transform 0.15s; }
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast:not(.show) { pointer-events: none !important; }

@@ -27,6 +27,18 @@ const PATHS = {
   grip:     '<path stroke-width="3" d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/>',
   lock:     '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   unlock:   '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.700-1.500"/>',
+  edit:     '<path d="M4 20h4L19 9a2.800 2.800 0 0 0-4-4L4 16zM13.500 6.500l4 4"/>',
+  chat:     '<path d="M4 5h16v11H9.500L5 20v-4H4z"/>',
+  check:    '<path d="m5 12.500 4.500 4.500L19 7.500"/>',
+  undo:     '<path d="M8 5 4 9l4 4M4 9h10a5.500 5.500 0 0 1 0 11h-3"/>',
+  send:     '<path d="M4 4.500 20.500 12 4 19.500 6.500 12zM6.500 12H13"/>',
+  reply:    '<path d="M9 6 4 11l5 5M4 11h9a7 7 0 0 1 7 7"/>',
+  flag:     '<path d="M5 21V4h12l-2 4 2 4H5"/>',
+  plus:     '<path d="M12 5v14M5 12h14"/>',
+  more:     '<path stroke-width="3" d="M5 12h.01M12 12h.01M19 12h.01"/>',
+  up:       '<path d="m6 15 6-6 6 6"/>',
+  down:     '<path d="m6 9 6 6 6-6"/>',
+  people:   '<circle cx="9" cy="8.500" r="3.500"/><path d="M2.500 19.500c.7-3.200 3-5 6.500-5s5.800 1.800 6.500 5M16 5.200a3.500 3.500 0 0 1 0 6.600M18 14.800c2 .7 3.100 2.300 3.500 4.700"/>',
   external: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
 };
 

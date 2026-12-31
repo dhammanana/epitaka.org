@@ -40,11 +40,13 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/book.css') }}?v={{ v }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/sidebar.css') }}?v={{ v }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ui.css') }}?v={{ v }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/community.css') }}?v={{ v }}">
   <link rel="icon" type="image/x-icon" href="/favicon.ico">
   <link rel="icon" type="image/png" sizes="512x512" href="/static/icon.png">
   <link rel="apple-touch-icon" href="/static/icon.png">
 
   <script>
+    window.AUTH_CONFIG = {{ dict(community=community, **supabase_config) | tojson }};
     window.FIREBASE_CONFIG = {{ firebase_config | tojson }};
     window.BOOK_CONFIG = {
       bookId:  {{ book_id | tojson }},
@@ -218,6 +220,11 @@
              class="topbar-more__item topbar-more__link"
              role="menuitem" title="Outline of all sections with study guides">Outline</a>
         </li>
+        {% if community %}
+        <li role="none">
+          <a href="{{ base_url }}/chat" class="topbar-more__item topbar-more__link" role="menuitem">Community chat</a>
+        </li>
+        {% endif %}
         <li role="none">
           <button class="topbar-more__item topbar-more__settings" role="menuitem">Settings</button>
         </li>

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Community chat — E-Piṭaka</title>
+  <link rel="icon" type="image/x-icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" href="/static/icon.png">
+  {% include '_theme_boot.html' %}
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Crimson+Pro:ital,wght@0,400;0,600;1,400&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/page.css') }}?v={{ v }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/chat.css') }}?v={{ v }}">
+  <script>
+    window.PAGE_CONFIG = { baseUrl: {{ base_url | tojson }}, lang: {{ lang | tojson }} };
+    window.AUTH_CONFIG = {{ dict(community=community, **supabase_config) | tojson }};
+  </script>
+</head>
+<body class="chat-page">
+  <div id="app"><p class="pg-empty">Loading…</p></div>
+  <noscript><p class="pg-empty">This page needs JavaScript.</p></noscript>
+  <script type="module" src="{{ url_for('static', filename='js/chat.bundle.js') }}?v={{ v }}"></script>
+</body>
+</html>

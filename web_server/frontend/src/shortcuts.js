@@ -16,7 +16,7 @@ import { icon } from './libs/icons.js';
 const OFF_KEY = 'epitaka_shortcuts_off';
 const groups = new Map();
 const DIALOGS = '.pal-overlay.show, .kb-overlay.show, #settings-modal.show, #credits-modal.show, '
-  + '.study-modal, .auth-backdrop.open, .auth-backdrop.show, #disclaimer-overlay:not(.hidden)';
+  + 'dialog[open], .study-modal, .auth-backdrop.open, .auth-backdrop.show, #disclaimer-overlay:not(.hidden)';
 
 const enabled = () => !readJSON(localStorage, OFF_KEY, false);
 

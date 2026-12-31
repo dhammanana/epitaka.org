@@ -35,6 +35,11 @@
       <button id="more-btn" class="topbar-btn icon-btn topbar-more__toggle"
               aria-haspopup="true" aria-expanded="false" aria-label="Settings" title="Settings (s)">{{ icon('gear', 20) }}</button>
       <ul class="topbar-more__menu" id="topbar-more-menu" role="menu">
+        {% if community %}
+        <li role="none">
+          <a href="{{ base_url }}/chat" class="topbar-more__item topbar-more__link" role="menuitem">Community chat</a>
+        </li>
+        {% endif %}
         <li role="none">
           <a href="{{ base_url }}/about" class="topbar-more__item topbar-more__link"
              role="menuitem">About</a>

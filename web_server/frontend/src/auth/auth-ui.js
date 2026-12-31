@@ -11,12 +11,12 @@
  */
 
 import { icon } from '../libs/icons.js';
+import { showMySuggestions } from '../suggest.js';
 import { showLibraryDialog } from '../row_actions/library-ui.js';
 import '../css/auth.css';
 import {
   auth,
-  signInWithGoogle,
-  signInWithFacebook,
+  signIn,
   signOutUser,
   updateProfile,
 } from './auth.js';
@@ -45,7 +45,7 @@ function injectShell() {
     <button class="auth-dialog-close" data-close="auth-login-dialog" aria-label="Close">✕</button>
     <div class="auth-brand">${icon('book', 34)}</div>
     <div id="auth-login-title" class="auth-dialog-title">Sign in to E-Piṭaka</div>
-    <p class="auth-dialog-sub">Add notes and study alongside the community</p>
+    <p class="auth-dialog-sub">Suggest corrections, keep notes and bookmarks</p>
     <div class="auth-providers">
       <button id="btn-google"   class="auth-provider-btn" type="button">
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
@@ -64,7 +64,7 @@ function injectShell() {
       </button>
     </div>
     <p id="auth-login-error" class="auth-error-msg" style="display:none"></p>
-    <p class="auth-legal">By continuing you agree to our <a href="#">Terms</a></p>
+    <p class="auth-legal">Your name is shown with what you send. <a href="/privacy">Privacy</a></p>
   </div>
 </div>`);
   }
@@ -113,6 +113,8 @@ function injectShell() {
   <div id="auth-menu-email" class="auth-menu-email"></div>
   <hr class="auth-menu-rule">
   <button class="auth-menu-item" id="auth-menu-library-btn" role="menuitem">📚 My Library</button>
+  <button class="auth-menu-item" id="auth-menu-suggestions-btn" role="menuitem">✏️ My suggestions</button>
+  ${window.AUTH_CONFIG?.community ? '<a class="auth-menu-item" href="/chat" role="menuitem">💬 Community chat</a>' : ''}
   <button class="auth-menu-item" id="auth-menu-profile-btn" role="menuitem">⚙&#xFE0E; Manage profile</button>
   <button class="auth-menu-item auth-menu-danger" id="auth-menu-signout-btn" role="menuitem">↩ Sign out</button>
 </div>`);
@@ -140,7 +142,11 @@ function closeDialog(id) {
   setTimeout(onEnd, 300);
 }
 
-export function showLoginDialog()   { closeUserMenu(); openDialog('auth-login-dialog'); }
+export function showLoginDialog() {
+  closeUserMenu();
+  document.getElementById('btn-facebook').hidden = !auth.providers.includes('facebook');
+  openDialog('auth-login-dialog');
+}
 export function hideLoginDialog()   { closeDialog('auth-login-dialog'); }
 export function showProfileDialog() { closeUserMenu(); _populateProfile(); openDialog('auth-profile-dialog'); }
 export function hideProfileDialog() { closeDialog('auth-profile-dialog'); }
@@ -258,7 +264,7 @@ function wireEvents() {
     if (target.closest('#btn-google')) {
       _setProviderBusy(true);
       try {
-        await signInWithGoogle();
+        await signIn('google');
         hideLoginDialog();
       } catch (err) {
         console.error('Google sign-in error:', err);
@@ -275,7 +281,7 @@ function wireEvents() {
     if (target.closest('#btn-facebook')) {
       _setProviderBusy(true);
       try {
-        await signInWithFacebook();
+        await signIn('facebook');
         hideLoginDialog();
       } catch (err) {
         console.error('Facebook sign-in error:', err);
@@ -296,6 +302,10 @@ function wireEvents() {
     // ── User menu: open library ───────────────────────────
     if (target.closest('#auth-menu-library-btn')) {
       closeUserMenu(); showLibraryDialog(); return;
+    }
+
+    if (target.closest('#auth-menu-suggestions-btn')) {
+      closeUserMenu(); showMySuggestions(); return;
     }
 
     // ── User menu: open profile ────────────────────────────

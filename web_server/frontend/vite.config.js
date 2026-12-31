@@ -35,8 +35,11 @@ export default defineConfig({
         // name; imported from shared JS, Vite names them after some chunk.
         sidebar: resolve(__dirname, 'src/css/sidebar.css'),
         ui:     resolve(__dirname, 'src/css/ui.css'),
+        page:   resolve(__dirname, 'src/css/page.css'),
+        community: resolve(__dirname, 'src/css/community.css'),
         about:  resolve(__dirname, 'src/about.js'),
-        editor: resolve(__dirname, 'src/editor.js'),
+        review: resolve(__dirname, 'src/review.js'),
+        chat:   resolve(__dirname, 'src/chat.js'),
         notice: resolve(__dirname, 'src/notice.js'),
         'notice-style': resolve(__dirname, 'src/css/notice.css'),
       },

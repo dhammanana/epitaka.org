@@ -217,19 +217,56 @@
       <hr class="divider">
 
       <div class="policy-section">
-        <h3>Firebase Authentication <span class="tag">website</span></h3>
+        <h3>Signing in <span class="tag">website</span> <span class="tag">app</span></h3>
         <p>
-          If you choose to sign in (via Google or Facebook), we use
-          <strong>Firebase Authentication</strong> to manage your
-          session. This is optional — you can read the entire Tipiṭaka
-          without logging in. Signing in enables features like
-          bookmarks, reading history, and notes.
+          Signing in is optional: you can read the entire Tipiṭaka without an
+          account. If you sign in, we store your email address, your display
+          name and the link to your profile picture, to keep your bookmarks,
+          notes, suggestions and chat messages with your account. The sign-in
+          itself is handled by <strong>Firebase Authentication</strong>
+          (website) and <strong>Supabase</strong> (app and community chat).
         </p>
+      </div>
+
+      <hr class="divider">
+
+      <div class="policy-section" id="suggestions">
+        <h3>Translation Suggestions <span class="tag">website</span> <span class="tag">app</span></h3>
         <p>
-          We only store your email address and display name (from your
-          Google or Facebook profile) to associate your bookmarks and
-          notes with your account. You can delete your data at any time
-          by contacting us.
+          When you suggest a better translation, we store your text, your note,
+          the line it refers to, the date, your account and your display name.
+          The reviewers see your name with the suggestion. New suggestions,
+          with your name, may also be sent to the reviewer through
+          <strong>Telegram</strong>. An accepted suggestion becomes part of the
+          public translation; your name is not published with it.
+        </p>
+      </div>
+
+      <hr class="divider">
+
+      <div class="policy-section" id="chat">
+        <h3>Community Chat <span class="tag">website</span> <span class="tag">app</span></h3>
+        <p>
+          The group chat is public: anyone can read the messages, with the name
+          and picture of the writer. We never show your email address. Messages
+          are stored on <strong>Supabase</strong> until you delete them or your
+          account. You can edit and delete your messages, report a message, and
+          hide everything from a person. Moderators can remove messages and
+          stop somebody from writing. Reported and new messages may be sent to
+          the moderators through Telegram.
+        </p>
+      </div>
+
+      <hr class="divider">
+
+      <div class="policy-section" id="delete-account">
+        <h3>Deleting Your Account <span class="tag">website</span> <span class="tag">app</span></h3>
+        <p>
+          In the app, open the account settings and choose “Delete account”.
+          This removes your account, your synced notes and your chat messages.
+          Your suggestions stay without your name. You can also
+          <a href="mailto:epitaka.org@gmail.com">email us</a> and we will do it
+          for you.
         </p>
       </div>
 
@@ -258,8 +295,8 @@
         </p>
         <p>
           The app communicates with the epitaka.org server only to
-          fetch Tipiṭaka text data and dictionary lookups. No usage
-          data is transmitted.
+          fetch Tipiṭaka text data and dictionary lookups, and to send the
+          suggestions you write. No usage data is transmitted.
         </p>
       </div>
 
@@ -310,13 +347,15 @@
           <li><strong>Google Analytics</strong> — anonymised usage stats (<a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google's privacy policy</a>)</li>
           <li><strong>Cloudflare Web Analytics</strong> — cookieless usage stats (<a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener">Cloudflare's privacy policy</a>)</li>
           <li><strong>Firebase Authentication</strong> — optional sign-in (<a href="https://firebase.google.com/support/privacy" target="_blank" rel="noopener">Firebase privacy policy</a>)</li>
+          <li><strong>Supabase</strong> — accounts of the app and the community chat (<a href="https://supabase.com/privacy" target="_blank" rel="noopener">Supabase privacy policy</a>)</li>
+          <li><strong>Telegram</strong> — alerts to the reviewers and moderators (<a href="https://telegram.org/privacy" target="_blank" rel="noopener">Telegram privacy policy</a>)</li>
           <li><strong>Google Fonts</strong> — typography (Crimson Pro &amp; DM Sans)</li>
         </ul>
         <p style="margin-top:0.5rem;">
-          None of these services receive any personally identifiable
-          information from us beyond what is standard for their
-          operation (e.g., your IP address when loading a page or
-          font file).
+          Apart from what is described above for sign-in, the chat and
+          Telegram alerts, these services receive nothing from us beyond
+          what is standard for their operation (e.g., your IP address when
+          loading a page or font file).
         </p>
       </div>
     </div>

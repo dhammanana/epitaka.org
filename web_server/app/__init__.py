@@ -7,10 +7,11 @@ from .config import Config
 from .routes.main import bp as main_bp
 from .routes.api import bp as api_bp
 from .routes.dictionary import bp as dict_bp
-from .routes.auth   import bp as auth_bp,   init_auth_db
+from .routes.auth   import bp as auth_bp,   init_auth_db, init_links_db
 from .routes.readers import bp as reader_bp, init_reader_db
 from .routes.editor import bp as editor_bp, init_editor_db, bootstrap_super_admin
 from .routes.mcp import bp as mcp_bp
+from .routes.review import bp as review_bp
 from .services.initialize_db import init_all_search_tables
 from .services.translation_suggestions import init_suggestions_db
 from .utils.assets import get_asset_version, APP_VERSION
@@ -75,6 +76,7 @@ def create_app(config_name='default'):
         if INIT:
             init_auth_db()
             init_reader_db()
+        init_links_db()
         init_editor_db()
         init_suggestions_db()
         bootstrap_super_admin()
@@ -87,6 +89,7 @@ def create_app(config_name='default'):
     app.register_blueprint(reader_bp)
     app.register_blueprint(editor_bp)
     app.register_blueprint(mcp_bp)
+    app.register_blueprint(review_bp)
 
     # Template filter
     @app.template_filter('is_numbered')
@@ -147,7 +150,11 @@ def create_app(config_name='default'):
 
     @app.context_processor
     def inject_version():
-        return dict(v=get_asset_version())
+        return dict(
+            v=get_asset_version(),
+            community=Config.COMMUNITY,
+            supabase_config={'url': Config.SUPABASE_URL, 'key': Config.SUPABASE_KEY},
+        )
 
     # ── HTTP caching headers ────────────────────────────────────────────────
     # These endpoints render the same output for every visitor (no per-user
